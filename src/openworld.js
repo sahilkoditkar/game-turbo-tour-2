@@ -88,7 +88,8 @@ export class WorldMode {
     this.combo = 0; this.comboT = 0;
     this.region = '';
     const p = save.d.pos;
-    if (p && isFinite(p.x) && W.inland(p.x, p.z) > 60) this._place(p.x, p.z, p.h);
+    // Only resume on a road or a forecourt: the map may have changed since the game was saved.
+    if (p && isFinite(p.x) && (W.index.near(p.x, p.z).edge < 1 || W.padAt(p.x, p.z))) this._place(p.x, p.z, p.h);
     else this.placeAt(W.HQ, -95);
     this.traffic.update(0, this.car, true);
   }
