@@ -15,6 +15,7 @@ export class Terrain {
    * @param o.detail  (x, z, roadDist, base) => extra height away from roads
    * @param o.color   (x, z, y, ny, roadDist, out[3]) => void
    * @param o.paths   roads to keep clear
+   * @param [o.carve] (x, z, y) => final height, for things that cut into the ground even beside a road
    * @param [o.keep]  (x, z, roadDist) => false to skip a chunk centred there
    */
   constructor(o) {
@@ -62,7 +63,7 @@ export class Terrain {
   }
 
   _heights() {
-    const { W, nz, cell, minX, minZ, D } = this, H = nz + 1, { base, detail } = this.o;
+    const { W, nz, cell, minX, minZ, D } = this, H = nz + 1, { base, detail, carve } = this.o;
     const Y = (this.Y = new Float32Array(W * H));
     // Any cell that can touch the road must stay below it: a cell and a half beyond the edge.
     const clear = cell * 1.5;
@@ -70,6 +71,7 @@ export class Terrain {
       const x = minX + i * cell, z = minZ + j * cell, k = j * W + i, d = D[k], b = base(x, z);
       const t = smoothstep(clear, clear + 70, d);
       Y[k] = b - 0.5 * (1 - smoothstep(clear, clear + 16, d)) + (t > 0 ? t * detail(x, z, d, b) : 0);
+      if (carve) Y[k] = carve(x, z, Y[k]);
     }
   }
 

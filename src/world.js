@@ -3,19 +3,19 @@ import * as THREE from 'three';
 import * as W from './worlddef.js';
 import { Terrain, ribbon, roadCols } from './terrain.js';
 import { Sky } from './sky.js';
-import { Scatter, Buildings, fillQuad, vertexMat, SOLID, SOFT, BOXES } from './scenery.js';
+import { Scatter, Buildings, vertexMat, SOLID, SOFT, BOXES } from './scenery.js';
 import { Builder, rgb } from './geo.js';
-import { LOOK, regionDetail, regionColor, pickProp, roadMaterial, sea } from './trackscene.js';
+import { LOOK, regionDetail, regionColor, pickProp, roadMaterial, sea, waterMaterial } from './trackscene.js';
 import { VERGE } from './trackenv.js';
 import { hitCircle, hitBox, bounceOff } from './crash.js';
 import { brandTexture, labelTexture, beamTexture } from './textures.js';
-import { blocks, inset, inQuad, downtown } from './citydef.js';
 import { rng, fbm, lerp, smoothstep, clamp } from './util.js';
 import { bakedCar, bakedMaterial } from './carmodel.js';
 import { CAR } from './data.js';
 
-const OFF = { city: 'asphalt', meadow: 'grass', forest: 'grass', desert: 'sand', alpine: 'snow', coast: 'sand' };
+const OFF = { city: 'grass', meadow: 'grass', forest: 'grass', desert: 'sand', alpine: 'snow', coast: 'sand' };
 const inCity = (x, z, m = 0) => W.cityDist(x, z) < m;
+const wet = {};
 
 export const MARK = { race: '#ff4b2b', stage: '#ff8a1f', champ: '#ffc83d', garage: '#19c2b0', trap: '#4aa3ff', drift: '#c36bff', avg: '#4aa3ff' };
 
@@ -41,6 +41,7 @@ export class World {
     this.col = new Colliders();
     this.spin = [];
     this.near = {};
+    this.wet = {};
     this.smashed = [];
   }
 
@@ -51,12 +52,16 @@ export class World {
     this._terrain();
     yield ['Colouring the ground', 0.3];
     this.scene.add(this.terrain.build());
-    this.sea = sea(24000, 0);
+    this.water = waterMaterial();
+    this.sea = sea(24000, 0, this.water);
     this.scene.add(this.sea);
+    yield ['Filling the rivers', 0.42];
+    this.solid = new Builder();
+    this._water();
     yield ['Laying 70 km of road', 0.5];
     this._roads();
-    yield ['Building Port Solano', 0.62];
-    this.solid = new Builder();
+    this._bridges();
+    yield ['Building Punawadi', 0.62];
     this._city();
     yield ['Opening the festival', 0.7];
     this._landmarks();
@@ -80,17 +85,26 @@ export class World {
         if (e > 0) {
           W.blendRegions(x, z, (r, w) => { h += w * regionDetail(r, x, z, d); });
           h *= smoothstep(0, 260, e);
-          const c0 = inCity(x, z, 60) ? 0 : 1;
-          h *= c0;
+          if (inCity(x, z, 60)) h = 0;
+          else { const w = W.waterAt(x, z, wet); if (w.edge < 46) h *= smoothstep(6, 46, w.edge); }
         }
         // The beach runs into the sea.
         return e < 90 ? lerp(-13 - b, h, smoothstep(-90, 90, e)) : h;
       },
+      carve: (x, z, y) => {
+        // Beds of rivers and lakes. City blocks are laid as slabs, so the ground stays below them.
+        const w = W.waterAt(x, z, wet);
+        if (w.edge < 16) y = Math.min(y, lerp(w.level - (w.lake ? 2.2 + 4 * smoothstep(-2, -26, w.edge) : 1.9), y, smoothstep(-5, 15, w.edge)));
+        if (W.padAt(x, z, 14)) y = Math.min(y, W.base(x, z) - 0.35);
+        return inCity(x, z) && W.lotAt(x, z) ? y - 1.1 : y;
+      },
       keep: (x, z, d, top) => top > -9,
       color: (x, z, y, ny, d, out) => {
         if (y < 3.2 && W.inland(x, z) < 130) { const s = rgb(y < 0.4 ? '#cdb987' : '#ecdba9'); out[0] = s[0]; out[1] = s[1]; out[2] = s[2]; return; }
+        const wa = W.waterAt(x, z, wet);
+        if (wa.edge < 9 && y < wa.level + 1.5) { const s = rgb(y < wa.level - 0.3 ? '#8d8a63' : '#c4b07c'); out[0] = s[0]; out[1] = s[1]; out[2] = s[2]; return; }
         let r0 = 0, g0 = 0, b0 = 0, s = 0;
-        W.blendRegions(x, z, (r, w) => { regionColor(r === 'coast' && y > 14 ? 'meadow' : r, x, z, y, ny, d, c); r0 += c[0] * w; g0 += c[1] * w; b0 += c[2] * w; s += w; });
+        W.blendRegions(x, z, (r, w) => { regionColor((r === 'coast' && y > 14) || r === 'city' ? 'meadow' : r, x, z, y, ny, d, c); r0 += c[0] * w; g0 += c[1] * w; b0 += c[2] * w; s += w; });
         out[0] = r0 / s; out[1] = g0 / s; out[2] = b0 / s;
       },
     });
@@ -108,8 +122,10 @@ export class World {
     for (const r of W.roads) {
       mats[r.kind] ||= roadMaterial(r.kind, order[r.kind]);
       const p = r.path, end = p.closed ? p.n : p.n - 1;
+      // Bridges have no grass verge.
+      const cols = roadCols(p.hw, VERGE).map(([lat, ...c]) => [Math.abs(lat) > p.hw ? (i) => (r.onBridge[i] ? Math.sign(lat) * Math.min(Math.abs(lat), p.hw + 0.4) : lat) : lat, ...c]);
       for (let a = 0; a < end; a += 48) {
-        const m = new THREE.Mesh(ribbon(p, roadCols(p.hw, VERGE), { from: a, to: Math.min(end, a + 48), lift: 0.02 + order[r.kind] * 0.012, color: verge }), mats[r.kind]);
+        const m = new THREE.Mesh(ribbon(p, cols, { from: a, to: Math.min(end, a + 48), lift: 0.02 + order[r.kind] * 0.012, color: verge }), mats[r.kind]);
         m.receiveShadow = true;
         m.matrixAutoUpdate = false;
         this.scene.add(m);
@@ -118,33 +134,98 @@ export class World {
     }
   }
 
-  /** A flat slab with a kerb, for a four-sided piece of ground. */
-  _slab(q, y, h, top, side) {
-    const b = this.solid.at(0, 0, 0), P = (k, yy) => [q[k][0], yy, q[k][1]];
-    b.quad(P(3, y + h), P(2, y + h), P(1, y + h), P(0, y + h), top);
-    for (let k = 0; k < 4; k++) { const n = (k + 1) % 4; b.quad(P(n, y - 1), P(k, y - 1), P(k, y + h), P(n, y + h), side); }
+  _water() {
+    const add = (pos, ix) => {
+      const g = new THREE.BufferGeometry(), nor = new Float32Array(pos.length);
+      for (let i = 1; i < nor.length; i += 3) nor[i] = 1;
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+      g.setIndex(ix);
+      const m = new THREE.Mesh(g, this.water);
+      m.receiveShadow = true;
+      this.scene.add(m);
+    };
+    for (const r of W.rivers) {
+      const p = r.path;
+      for (let a = 0; a < p.n - 1; a += 60) {
+        const b = Math.min(p.n - 1, a + 60), pos = [], ix = [];
+        for (let i = a; i <= b; i++) {
+          // The banks hide the edges of the ribbon.
+          const w = W.riverWidth(r, i) + 6.5, x = p.X[i], z = p.Z[i], n = (i - a) * 2;
+          pos.push(x + p.TZ[i] * w, r.L[i], z - p.TX[i] * w, x - p.TZ[i] * w, r.L[i], z + p.TX[i] * w);
+          if (i > a) ix.push(n - 2, n - 1, n, n - 1, n + 1, n);
+        }
+        add(pos, ix);
+      }
+    }
+    for (const l of W.lakes) {
+      // A little wider than the lake for the same reason.
+      let pts = l.pts.map((p) => new THREE.Vector2(p[0], p[1]));
+      if (THREE.ShapeUtils.isClockWise(pts)) pts = pts.reverse();
+      const out = pts.map((p, i) => {
+        const a = pts[(i + pts.length - 1) % pts.length], b = pts[(i + 1) % pts.length], dx = b.x - a.x, dz = b.y - a.y, d = Math.hypot(dx, dz) || 1;
+        return new THREE.Vector2(p.x + (dz / d) * 4, p.y - (dx / d) * 4);
+      });
+      const pos = [], ix = [];
+      for (const p of out) pos.push(p.x, l.level + 0.02, p.y);
+      for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(out, [])) ix.push(a, c, b);
+      add(pos, ix);
+    }
+  }
+
+  /** Parapets, sides and piers wherever a road crosses water. */
+  _bridges() {
+    const s = this.solid, LOOKS = { highway: '#d3cec2', coast: '#d3cec2', street: '#d9c6a4', lane: '#a89a80', dirt: '#7b5a3b' };
+    for (const r of W.roads) for (const [a, b] of r.bridges) {
+      const p = r.path, col = LOOKS[r.kind], tall = r.kind === 'dirt' ? 0.7 : 0.95, deep = 1.15;
+      s.at(0, 0, 0);
+      for (let i = a; i < b; i++) {
+        const j = i + 1, P = (k, lat, dy) => { const x = p.X[k] + p.TZ[k] * lat, z = p.Z[k] - p.TX[k] * lat; return [x, W.base(x, z) + dy, z]; };
+        s.quad(P(i, -p.hw - 0.4, -deep), P(i, p.hw + 0.4, -deep), P(j, p.hw + 0.4, -deep), P(j, -p.hw - 0.4, -deep), '#6d6a63');
+        for (const side of [1, -1]) {
+          const m = P(i, side * (p.hw + 0.55), 0), n = P(j, side * (p.hw + 0.55), 0);
+          // Leave gaps where another road joins.
+          const open = W.index.near(m[0], m[2], this.near).edge < 0.35 || W.index.near(n[0], n[2], this.near).edge < 0.35, top = open ? 0.02 : tall;
+          const q = (u, v, w, x) => (side > 0 ? s.quad(u, v, w, x, col) : s.quad(x, w, v, u, col));
+          const inn = side * (p.hw + 0.25), outr = side * (p.hw + 0.75);
+          q(P(i, inn, -0.1), P(i, inn, top), P(j, inn, top), P(j, inn, -0.1));
+          q(P(i, inn, top), P(i, outr, top), P(j, outr, top), P(j, inn, top));
+          q(P(i, outr, top), P(i, outr, -deep), P(j, outr, -deep), P(j, outr, top));
+          if (open) continue;
+          const x = (m[0] + n[0]) / 2, z = (m[2] + n[2]) / 2, dx = n[0] - m[0], dz = n[2] - m[2], len = Math.hypot(dx, dz) / 2;
+          this.col.add({ x, z, deck: (m[1] + n[1]) / 2, box: { x, z, hx: 0.3, hz: len, h: Math.atan2(dx, dz) } }, len + 3);
+        }
+        if ((i - a) % 3 === 1 && W.waterAt(p.X[i], p.Z[i], wet).edge < 1) {
+          const y = W.base(p.X[i], p.Z[i]), h = Math.atan2(p.TX[i], p.TZ[i]);
+          s.at(p.X[i], y, p.Z[i], h).box(0, -9, 0, p.width * 0.78, 9 - deep, 1.3, '#a9a498').at(0, 0, 0);
+        }
+      }
+    }
+  }
+
+  /** Flat ground with a kerb round it. Follows the gentle fall of the land towards the rivers. */
+  _slab(pts, lift, top, side) {
+    const b = this.solid.at(0, 0, 0), y = (p, d) => [p.x, W.base(p.x, p.y) + d, p.y];
+    let c = pts.map((p) => new THREE.Vector2(p[0], p[1]));
+    if (THREE.ShapeUtils.isClockWise(c)) c = c.reverse();
+    const lay = (p, q, r, n) => {
+      const d = [p.distanceTo(q), q.distanceTo(r), r.distanceTo(p)], m = Math.max(...d);
+      if (m > 20 && n < 9) {
+        const [u, v, w] = m === d[0] ? [p, q, r] : m === d[1] ? [q, r, p] : [r, p, q], k = new THREE.Vector2((u.x + v.x) / 2, (u.y + v.y) / 2);
+        lay(u, k, w, n + 1); lay(k, v, w, n + 1);
+      } else b.tri(y(p, lift), y(r, lift), y(q, lift), top);
+    };
+    for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(c, [])) lay(c[i], c[j], c[k], 0);
+    c.forEach((p, i) => {
+      const q = c[(i + 1) % c.length], n = Math.ceil(p.distanceTo(q) / 20);
+      for (let k = 0; k < n; k++) { const u = p.clone().lerp(q, k / n), v = p.clone().lerp(q, (k + 1) / n); b.quad(y(v, -1.6), y(u, -1.6), y(u, lift), y(v, lift), side); }
+    });
   }
 
   _city() {
-    const R = rng(99), bl = new Buildings();
-    this.parks = [];
-    for (const c of blocks) {
-      const y = W.base(c.x, c.z) - 0.02;
-      this._slab(c.lot, y, 0.16, c.park ? '#7fa04a' : '#b9b7b0', '#b9b7b0');
-      if (c.park) {
-        this.parks.push(c);
-        const q = c.lot, strip = (a, b, d, e) => this._slab([a, b, d, e], y + 0.1, 0.08, '#d9cfb4', '#d9cfb4');
-        strip(inQuad(q, 0, 0.47), inQuad(q, 1, 0.47), inQuad(q, 1, 0.53), inQuad(q, 0, 0.53));
-        strip(inQuad(q, 0.47, 0), inQuad(q, 0.53, 0), inQuad(q, 0.53, 1), inQuad(q, 0.47, 1));
-        this.solid.at(0, 0, 0).cyl(c.x, y + 0.1, c.z, 9, 9, 0.8, 18, '#cfc9ba', { capColor: '#57a5bf' });
-        this.solid.cyl(c.x, y + 0.8, c.z, 1.4, 0.6, 3.2, 8, '#d9d3c4');
-        this._circle(c.x, c.z, 9);
-        continue;
-      }
-      // Towers gather round one point downtown and fall away unevenly from it.
-      const d = Math.hypot(c.x - downtown[0], c.z - downtown[1]) / 400 + 0.22 * fbm(c.x / 210, c.z / 210 + 5, 2), hi = lerp(74, 13, clamp(d, 0, 1) ** 0.8);
-      fillQuad(bl, R, inset(c.lot, c.open.map((o) => (o ? 4.5 : 1))), y + 0.14, hi * 0.4, hi, c.edge ? 0.24 : 0.1, (x, z, r) => this.parks.push({ x, z, yard: r }));
-    }
+    const R = rng(99), bl = new Buildings(), B = W.buildings;
+    for (const l of W.lots) this._slab(l.pts, 0.14, l.green ? '#7fa04a' : '#b9b7b0', '#a5a39c');
+    for (let i = 0; i < B.length; i += 7) bl.add(B[i], W.base(B[i], B[i + 1]) + 0.1, B[i + 1], B[i + 2], B[i + 3], B[i + 5], B[i + 4], B[i + 6], R);
     for (const b of bl.colliders) this.col.add({ box: b, x: b.x, z: b.z }, Math.hypot(b.hx, b.hz) + 3);
     this.scene.add(bl.build());
   }
@@ -169,13 +250,12 @@ export class World {
 
   _landmarks() {
     const s = this.solid, gy = (x, z) => this.height(x, z);
+    for (const p of W.pads) this._slab(p.pts, 0.05, '#8f9193', '#a9aaa8');
     const local = (p, dx, dz) => [p.x + Math.cos(p.a) * dx + Math.sin(p.a) * dz, p.z - Math.sin(p.a) * dx + Math.cos(p.a) * dz];
     for (const p of W.places) {
       if (p.type !== 'garage') continue;
       // `a` faces the road; the forecourt lies between the building and the road.
       const a = Math.atan2(p.rx - p.x, p.rz - p.z), q = { x: p.x, z: p.z, a }, y = W.base(p.x, p.z);
-      const pad = p.kind === 'hq' ? 46 : 30;
-      s.at(p.x, y, p.z, a).box(0, -2.5, -3, pad, 2.56, 30, '#a9aaa8', { top: '#8f9193' });
       const at = (dx, dz) => s.at(...((v) => [v[0], y, v[1]])(local(q, dx, dz)), a);
       const hall = p.kind === 'dealer' ? ['#f4f1e8', '#7fa9b8', 26] : p.kind === 'hq' ? ['#ff4b2b', '#fff4e0', 30] : ['#2c3a48', '#ffc83d', 22];
       const b = at(0, -22);
@@ -205,13 +285,13 @@ export class World {
     const cols = ['#ff4b2b', '#ffc83d', '#19c2b0', '#fff4e0', '#3a56c5'];
     [[-34, -20], [-40, -36], [34, -22], [42, -38], [-28, -48], [26, -52]].forEach(([dx, dz], i) => {
       const [x, z] = local(q, dx, dz), y = gy(x, z);
-      if (W.index.near(x, z).edge < 12) return;
+      if (W.index.near(x, z).edge < 12 || W.waterAt(x, z, wet).edge < 12) return;
       s.at(x, y, z, a + i).cyl(0, -1, 0, 5.4, 5.2, 3.6, 10, i % 2 ? '#fff4e0' : cols[i % 5], { cap: false }).cyl(0, 2.6, 0, 6.2, 0.2, 3.2, 10, cols[(i + 1) % 5]);
       s.cyl(0, 5.6, 0, 0.06, 0.05, 2.2, 4, '#d9dde0').quad([0, 7.8, 0], [0, 7, 0], [1.3, 7.2, 0], [1.3, 7.7, 0], cols[(i + 2) % 5]).quad([1.3, 7.7, 0], [1.3, 7.2, 0], [0, 7, 0], [0, 7.8, 0], cols[(i + 2) % 5]);
       this._circle(x, z, 5.4);
     });
     const [wx, wz] = local(q, -4, -62), wy = gy(wx, wz);
-    if (W.index.near(wx, wz).edge > 14) {
+    if (W.index.near(wx, wz).edge > 14 && W.waterAt(wx, wz, wet).edge > 14) {
       const rim = new Builder(), RR = 19;
       for (let i = 0; i < 16; i++) {
         const t0 = (i / 16) * 6.28319, t1 = ((i + 1) / 16) * 6.28319, P = (t, zz, r = RR) => [Math.cos(t) * r, Math.sin(t) * r, zz];
@@ -232,9 +312,9 @@ export class World {
     }
 
     // Wind turbines, a lighthouse on each side of the island and roadside billboards.
-    for (const [x0, z0] of [[-760, 720], [-900, 560], [-430, -900], [-620, -1040], [560, 1130], [720, 1010]]) {
+    for (const [x0, z0] of [[-1560, 1420], [-1700, 1560], [-420, -930], [-620, -1230], [420, 1120], [560, 1010], [1900, 1700], [2280, 2060]]) {
       let x = x0, z = z0;
-      for (let k = 0; k < 20 && W.index.near(x, z).edge < 30; k++) { x += 14; z += 9; }
+      for (let k = 0; k < 20 && (W.index.near(x, z).edge < 30 || W.waterAt(x, z, wet).edge < 20); k++) { x += 14; z += 9; }
       const y = gy(x, z), bl = new Builder();
       s.at(x, y, z).cyl(0, -3, 0, 1.5, 0.7, 45, 10, '#eef0ee');
       s.box(0, 41.3, 0.6, 1.7, 1.7, 4.2, '#e2e5e4');
@@ -247,8 +327,11 @@ export class World {
       this.spin.push([m, 0.9 + ((x * 7) % 5) * 0.06]);
       this._circle(x, z, 1.6);
     }
-    for (const ang of [0.35, 2.35]) {
-      const r = W.shore(ang) - 70, x = Math.cos(ang) * r, z = Math.sin(ang) * r, y = gy(x, z), b = s.at(x, y, z);
+    // Start out at sea and walk inland to the shore.
+    for (const [x0, z0, dx, dz] of [[-3150, 330, 1, 0], [-1520, -2800, 0, 1], [420, -1980, -1, 0.05], [2950, 2300, -1, 0], [-1650, 2500, 0, -1]]) {
+      let x = x0, z = z0;
+      for (let k = 0; k < 400 && W.inland(x, z) < 42; k++) { x += dx * 5; z += dz * 5; }
+      const y = gy(x, z), b = s.at(x, y, z);
       for (let i = 0; i < 6; i++) b.cyl(0, i * 4 - 1, 0, 3.4 - i * 0.3, 3.1 - i * 0.3, 4, 14, i % 2 ? '#f4f1e8' : '#d8372a', { cap: false });
       b.cyl(0, 23, 0, 2.6, 2.6, 0.4, 14, '#39424b').cyl(0, 23.4, 0, 1.2, 1.2, 2.2, 10, '#ffe9a8').cyl(0, 25.6, 0, 1.9, 0, 1.6, 14, '#d8372a');
       this._circle(x, z, 3.4);
@@ -258,7 +341,7 @@ export class World {
       if (r.kind !== 'highway' && r.kind !== 'coast') continue;
       for (let i = 40; i < r.path.n - 20; i += R.int(70, 130)) {
         const p = r.path, side = R() < 0.5 ? 1 : -1, lat = side * (p.hw + 11), x = p.X[i] + p.TZ[i] * lat, z = p.Z[i] - p.TX[i] * lat;
-        if (W.index.near(x, z).edge < 9 || Math.abs(p.K[i]) > 0.003 || W.clearings.some((c) => Math.hypot(c.x - x, c.z - z) < c.r + 14)) continue;
+        if (W.index.near(x, z).edge < 9 || Math.abs(p.K[i]) > 0.003 || W.waterAt(x, z, wet).edge < 14 || inCity(x, z, 14) || W.clearings.some((c) => Math.hypot(c.x - x, c.z - z) < c.r + 14)) continue;
         const y = gy(x, z), h = Math.atan2(p.TX[i], p.TZ[i]) + (side > 0 ? 0 : Math.PI) + Math.PI + (side > 0 ? 0.6 : Math.PI + -0.6) * 1;
         this._panel(x, y + 6.3, z, h, 13, 3.25, brandTexture(R.int(0, 7)), true);
         s.at(x - Math.sin(h) * 0.06, y, z - Math.cos(h) * 0.06, h).box(0, 4.55, 0, 13.3, 3.5, 0.09, '#2f353b');
@@ -288,10 +371,6 @@ export class World {
         g.position.set(p.x, p.y, p.z);
         this.scene.add(g);
         this.marks.push({ g, p, pin, cyl });
-        if (p.type !== 'garage') {
-          // A paved lay-by joins the ring to the road.
-          this.solid.at(p.x, W.base(p.x, p.z), p.z, p.h).box(0, -2, 0, 17, 2.03, 20, '#8f9193');
-        }
       } else {
         const post = (s, lat, tag) => {
           const q = road.point(s, lat, {}), y = W.base(q.x, q.z), h = q.h;
@@ -346,7 +425,7 @@ export class World {
         const cl = fbm(p.X[i] / 330 + 21, p.Z[i] / 330, 2);
         if (cl < 0.12 || R() < 0.45) continue;
         const lat = side * (p.hw + R.range(13, 22)), x = p.X[i] + p.TZ[i] * lat, z = p.Z[i] - p.TX[i] * lat, reg = W.regionAt(x, z);
-        if (W.index.near(x, z).edge < 11 || !clear(x, z, 10) || t.slope(x, z) > 0.22 || inCity(x, z, 30) || W.inland(x, z) < 90) continue;
+        if (W.index.near(x, z).edge < 11 || !clear(x, z, 10) || t.slope(x, z) > 0.22 || inCity(x, z, 14) || W.inland(x, z) < 60 || W.waterAt(x, z, wet).edge < 15) continue;
         const kind = reg === 'desert' ? 'adobe' : reg === 'alpine' ? 'chalet' : reg === 'forest' ? 'chalet' : R() < 0.16 ? 'barn' : R.pick(['houseA', 'houseB', 'houseC']);
         const h = Math.atan2(p.X[i] - x, p.Z[i] - z), [hx, hz] = BOXES[kind];
         if (this.homes?.some((q) => Math.hypot(q[0] - x, q[1] - z) < 20)) continue;
@@ -360,9 +439,15 @@ export class World {
     const step = 18;
     for (let x = -W.HALF; x < W.HALF; x += step) for (let z = -W.HALF; z < W.HALF; z += step) {
       const px = x + R.range(0, step), pz = z + R.range(0, step), roll = R(), kindRoll = R(), size = R.range(0.75, 1.5);
-      if (W.inland(px, pz) < 70 || inCity(px, pz, 10)) continue;
+      if (W.inland(px, pz) < 45 || W.waterAt(px, pz, wet).edge < 3.5) continue;
       const d = t.roadDist(px, pz);
       if (d < 6.5) continue;
+      if (inCity(px, pz, 8)) {
+        // Green spaces, riverbanks and courtyards.
+        const l = W.lotAt(px, pz), at = this.col.at(px, pz);
+        if (roll < (l && !l.green ? 0.3 : 0.5) && !at?.some((c) => c.box && Math.hypot(c.x - px, c.z - pz) < Math.hypot(c.box.hx, c.box.hz) + 2.5)) add(kindRoll < 0.75 ? 'leafy' : 'poplar', px, pz, size * 0.85);
+        continue;
+      }
       const reg = W.regionAt(px, pz), L = LOOK[reg], clump = fbm(px / 130 + 7, pz / 130, 2);
       const k = reg === 'forest' ? 1.0 : L.dens * 1.25;
       if (roll > k * dens * (0.55 + clump * 1.5) * (d < 70 ? 1.5 : 0.62)) continue;
@@ -376,7 +461,7 @@ export class World {
       const p = r.path;
       for (let i = 4; i < p.n - 4; i += 5) for (const side of [1, -1]) {
         const lat = side * (p.hw + 1.7), x = p.X[i] + p.TZ[i] * lat, z = p.Z[i] - p.TX[i] * lat;
-        if (W.index.near(x, z).edge < 1.4) continue;
+        if (W.index.near(x, z).edge < 1.4 || r.onBridge[i]) continue;
         if ((i / 5) % 3 < 1) add('lamp', x, z, 1, Math.atan2(p.X[i] - x, p.Z[i] - z), 0); else if (R() < 0.5) add(R() < 0.5 ? 'poplar' : 'leafy', x, z, R.range(0.6, 0.8));
       }
     }
@@ -386,50 +471,55 @@ export class World {
       const p = r.path, gap = r.kind === 'lane' ? 7 : 8;
       for (let i = 3; i < p.n - 3; i += gap) for (const side of [1, -1]) {
         const lat = side * (p.hw + 0.9), x = p.X[i] + p.TZ[i] * lat, z = p.Z[i] - p.TX[i] * lat;
-        if (W.index.near(x, z).edge < 0.6 || !clear(x, z, 0)) continue;
+        if (W.index.near(x, z).edge < 0.6 || r.onBridge[i] || !clear(x, z, 0)) continue;
         add('post', x, z, 1, Math.atan2(p.TX[i], p.TZ[i]), 0);
       }
-    }
-    for (const c of this.parks) for (let i = 0; i < (c.yard ? 4 : 24); i++) {
-      const [x, z] = c.yard ? [c.x + R.range(-c.yard, c.yard), c.z + R.range(-c.yard, c.yard)] : inQuad(c.lot, R.range(0.06, 0.94), R.range(0.06, 0.94));
-      if (c.yard || Math.hypot(x - c.x, z - c.z) > 13) add(R() < 0.8 ? 'leafy' : 'poplar', x, z, R.range(0.7, 1.2));
     }
     this.scene.add(sc.build());
   }
 
   // --- physics side ----------------------------------------------------------------------------
 
-  height(x, z, near = W.index.near(x, z, this.near)) {
-    if (near.road && near.edge <= 0) return W.base(x, z);
-    if (inCity(x, z, -4)) return W.base(x, z) + 0.14;
-    const t = this.terrain.sample(x, z);
-    if (near.road && near.edge < VERGE) return Math.max(t, W.base(x, z) - 0.9 * smoothstep(0, VERGE, near.edge));
+  /** @param under true for something below a bridge rather than on it */
+  height(x, z, near = W.index.near(x, z, this.near), under = false) {
+    const bridge = near.road?.onBridge[near.i];
+    if (near.road && near.edge <= (bridge ? 0.4 : 0) && !under) return W.base(x, z);
+    if (inCity(x, z, 4) && W.lotAt(x, z)) return W.base(x, z) + 0.14;
+    if (!under && W.padAt(x, z)) return W.base(x, z) + 0.05;
+    let t = this.terrain.sample(x, z);
+    const w = W.waterAt(x, z, this.wet);
+    if (w.edge < 0 && !w.lake) t = Math.max(t, w.level - 0.42); // rivers are shallow enough to drive through
+    if (near.road && near.edge < VERGE && !bridge) return Math.max(t, W.base(x, z) - 0.9 * smoothstep(0, VERGE, near.edge));
     return t;
   }
 
   ground(x, z, car, out) {
-    const n = W.index.near(x, z, (car.road ||= {}));
-    out.y = this.height(x, z, n);
-    const e = 1.6;
-    if (n.road && n.edge < 2) {
-      out.type = n.edge > 0.2 ? this._off(x, z) : n.road.kind === 'dirt' ? 'dirt' : 'asphalt';
-      const b = W.base;
+    const n = W.index.near(x, z, (car.road ||= {})), bridge = n.road?.onBridge[n.i];
+    const under = !!bridge && n.edge < 1 && car.y < W.base(x, z) - 1.5;
+    out.y = this.height(x, z, n, under);
+    const e = 1.6, t = this.terrain, b = W.base, onRoad = n.road && n.edge < 0.2 && !under, lot = !onRoad && inCity(x, z, 4) ? W.lotAt(x, z) : null, pad = !onRoad && !lot && W.padAt(x, z);
+    if ((n.road && n.edge < (bridge ? 0.4 : 2) && !under) || lot || pad) {
+      out.type = pad ? 'asphalt' : lot ? (lot.green ? 'grass' : 'asphalt') : n.edge > 0.2 && !bridge ? this._off(x, z) : n.road.kind === 'dirt' ? 'dirt' : 'asphalt';
       out.gx = (b(x + e, z) - b(x - e, z)) / (2 * e);
       out.gz = (b(x, z + e) - b(x, z - e)) / (2 * e);
-    } else if (inCity(x, z, -4)) {
-      out.type = 'asphalt'; out.gx = out.gz = 0;
     } else {
-      out.type = this.clearing(x, z) ? 'asphalt' : this._off(x, z);
-      const t = this.terrain;
+      const w = this.wet;
+      if (w.edge < 6 && out.y < w.level - 0.12) {
+        out.type = 'water'; out.gx = out.gz = 0;
+        return out;
+      }
+      out.type = this._off(x, z);
       out.gx = (t.sample(x + e, z) - t.sample(x - e, z)) / (2 * e);
       out.gz = (t.sample(x, z + e) - t.sample(x, z - e)) / (2 * e);
     }
     return out;
   }
 
-  clearing(x, z) {
-    for (const p of W.places) if (p.r && Math.abs(p.x - x) < 16 && Math.abs(p.z - z) < 16 && Math.hypot(p.x - x, p.z - z) < (p.type === 'garage' ? 16 : 10)) return true;
-    return false;
+  /** Is the car in water too deep to drive out of? */
+  drowned(car) {
+    if (car.y < -1.1) return true;
+    const w = W.waterAt(car.x, car.z, this.wet);
+    return w.lake && w.edge < 0 && car.y < w.level - 1.2;
   }
 
   _off(x, z) {
@@ -443,7 +533,7 @@ export class World {
     const list = this.col.at(car.x, car.z);
     if (!list) return;
     for (const c of list) {
-      if (c.gone) continue;
+      if (c.gone || (c.deck !== undefined && car.y < c.deck - 1.4)) continue;
       if (Math.abs(c.x - car.x) > 60 || Math.abs(c.z - car.z) > 60) continue;
       const h = c.box ? hitBox(car, c.box) : hitCircle(car, c.x, c.z, c.r);
       if (!h) continue;
@@ -476,7 +566,7 @@ export class World {
     }
     for (const b of this.boards) b.g.visible = !b.gone && Math.abs(b.x - cam.x) + Math.abs(b.z - cam.z) < 700;
     for (const [m, w] of this.spin) m.rotation.z += w * dt;
-    if (this.sea.material.userData.uT) this.sea.material.userData.uT.value = t;
+    this.water.userData.uT.value = t;
     this.sea.position.x = cam.x; this.sea.position.z = cam.z;
   }
 }

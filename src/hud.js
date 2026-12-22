@@ -1,5 +1,5 @@
 // Heads-up display for one player: speed, position, times, minimap, messages.
-import { roads, HALF, places } from './worlddef.js';
+import { inland, rivers, lakes, riverWidth, roads, HALF, places } from './worlddef.js';
 import { MARK, drawIcon } from './world.js';
 import { save, levelInfo } from './save.js';
 import { fmtTime, fmtInt, ordinal, clamp } from './util.js';
@@ -222,9 +222,22 @@ export function roadMap() {
   const g = rm.getContext('2d');
   g.scale(k, k); g.translate(HALF, HALF);
   g.lineJoin = g.lineCap = 'round';
+  strokeWater(g, '#3f8fa8');
   strokeRoads(g, (r) => r.path.width + 9, () => 'rgba(16,20,24,.9)');
   strokeRoads(g, (r) => r.path.width + 2, (r) => ({ highway: '#ffd98a', coast: '#fff4e0', dirt: '#b79468' })[r.kind] || '#e6e4dc');
   return rm;
+}
+/** Rivers and lakes, in world coordinates. `min` is the least width to draw. */
+export function strokeWater(g, color, min = 0) {
+  g.fillStyle = g.strokeStyle = color; g.lineJoin = g.lineCap = 'round';
+  for (const l of lakes) { g.beginPath(); for (const p of l.pts) g.lineTo(p[0], p[1]); g.fill(); }
+  for (const r of rivers) for (let a = 0; a < r.path.n - 1; a += 12) {
+    const p = r.path, b = Math.min(p.n - 1, a + 12);
+    if (inland(p.X[a], p.Z[a]) < 0) break; // out at sea
+    g.beginPath();
+    for (let i = a; i <= b; i++) g.lineTo(p.X[i], p.Z[i]);
+    g.lineWidth = Math.max(min, riverWidth(r, a) * 2); g.stroke();
+  }
 }
 export function strokeRoads(g, width, color) {
   for (const kind of ['dirt', 'street', 'lane', 'coast', 'highway']) for (const r of roads) {

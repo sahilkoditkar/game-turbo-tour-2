@@ -1,65 +1,72 @@
-// The island: regions, roads and everything you can drive up to. No rendering here.
+// The island: regions, rivers, roads and everything you can drive up to. No rendering here.
 //
-// x grows to the east, z to the south. The island is about 6 km across, centred on (0, 0).
+// Its coast is the outline of Pune district at 1:32, its rivers are the district's rivers, and the city
+// fills the outline of the real one (see pune.js). x grows to the east, z to the south.
 import { Path } from './path.js';
 import { EVENTS, CHAMPS, TRAP_TARGETS, ZONE_TARGETS, DRIFT_TARGETS, REGIONS } from './data.js';
 import { TRACK } from './trackdefs.js';
-import { streets, cityDist, BOX } from './citydef.js';
+import * as PUNE from './pune.js';
 import { noise2, fbm, smoothstep, clamp, lerp, rng } from './util.js';
 
 export const HALF = 3264; // half the size of the square map
 export const CELL = 12;
 
-// The coastline: [bearing in degrees, distance from the centre]. Bays bite in where no road needs the
-// land; headlands reach out where one does.
-const COAST = [
-  [0, 3040], [11, 2960], [22, 2800], [34, 2830], [46, 3050], [55, 3000], [66, 2790], [76, 2830], [85, 2920], [92, 2610], [101, 2120], [109, 2330], [118, 2760], [127, 2700],
-  [138, 2120], [147, 2200], [157, 2780], [167, 3080], [178, 2960], [188, 2700], [197, 2590], [206, 2860], [214, 2960], [224, 2790], [234, 2620], [245, 2700], [257, 2980], [267, 2900],
-  [275, 2380], [282, 2140], [291, 2500], [300, 2960], [312, 3080], [324, 2900], [336, 2720], [347, 2790],
-];
-const N_SHORE = 1440, smoothShore = new Float64Array(N_SHORE + 1), rough = new Float64Array(N_SHORE + 1), slant = new Float64Array(N_SHORE + 1);
-{
-  const n = COAST.length, at = (k) => COAST[((k % n) + n) % n], deg = (k) => at(k)[0] + 360 * Math.floor(k / n);
-  for (let i = 0, k = 0; i <= N_SHORE; i++) {
-    const a = (i / N_SHORE) * 360;
-    while (deg(k + 1) <= a) k++;
-    // Cubic through the points, with slopes that suit their uneven spacing.
-    const h = deg(k + 1) - deg(k), t = (a - deg(k)) / h, p0 = at(k)[1], p1 = at(k + 1)[1];
-    const m0 = ((p1 - at(k - 1)[1]) / (deg(k + 1) - deg(k - 1))) * h, m1 = ((at(k + 2)[1] - p0) / (deg(k + 2) - deg(k))) * h, t2 = t * t, t3 = t2 * t;
-    smoothShore[i] = (2 * t3 - 3 * t2 + 1) * p0 + (t3 - 2 * t2 + t) * m0 + (3 * t2 - 2 * t3) * p1 + (t3 - t2) * m1;
-    const x = Math.cos((a * Math.PI) / 180) * 2700, z = Math.sin((a * Math.PI) / 180) * 2700;
-    rough[i] = smoothShore[i] + 62 * noise2(x / 330 + 11, z / 330 + 3) + 26 * noise2(x / 120, z / 120 + 40) + 10 * noise2(x / 46 + 9, z / 46);
-  }
-  // Where the coast runs at a slant to the bearing, the shore is nearer than the bearing suggests.
-  for (let i = 0; i <= N_SHORE; i++) {
-    const w = 12, A = (i - w + N_SHORE) % N_SHORE, B = (i + w) % N_SHORE, d = (smoothShore[B] - smoothShore[A]) / ((2 * w * Math.PI * 2) / N_SHORE);
-    slant[i] = 1 / Math.hypot(1, d / smoothShore[i]);
-  }
-}
-const polar = (tab, a) => { const f = (((a / (Math.PI * 2)) % 1) + 1) % 1 * N_SHORE, i = Math.floor(f); return tab[i] + (tab[i + 1] - tab[i]) * (f - i); };
+// --- shapes --------------------------------------------------------------------------------------
 
-/** Distance from the centre to the shore in a given direction. */
-export const shore = (a) => polar(rough, a);
-/** Small islands off the coast: [x, z, radius]. */
-export const ISLETS = [[-560, 2620, 150], [-330, 2790, 80], [-2060, 1960, 190], [-2250, 1740, 85], [520, -2560, 130], [720, -2790, 70], [2830, 1370, 110], [2560, -1510, 120], [-2830, -640, 95]];
+const GN = 273, GC = (HALF * 2) / (GN - 1); // 24 m grid
+const pairs = (a) => Array.from({ length: a.length / 2 }, (_, i) => [a[i * 2], a[i * 2 + 1]]);
+
+/** Signed distance to a closed outline on the grid, positive inside. */
+function outlineGrid(outlines, reach = Infinity) {
+  const D = new Float32Array(GN * GN).fill(reach === Infinity ? 1e9 : reach * reach), inside = new Uint8Array(GN * GN);
+  for (const a of outlines) for (let i = 0; i < a.length; i += 2) {
+    const n = (i + 2) % a.length, ax = a[i], az = a[i + 1], ex = a[n] - ax, ez = a[n + 1] - az, l2 = ex * ex + ez * ez || 1;
+    const lim = (v) => clamp(Math.round((v + HALF) / GC), 0, GN - 1), R = reach === Infinity ? 1300 : reach;
+    const i0 = lim(Math.min(ax, a[n]) - R), i1 = lim(Math.max(ax, a[n]) + R), j0 = lim(Math.min(az, a[n + 1]) - R), j1 = lim(Math.max(az, a[n + 1]) + R);
+    for (let q = j0; q <= j1; q++) {
+      const z = q * GC - HALF, k = q * GN;
+      for (let p = i0; p <= i1; p++) {
+        const x = p * GC - HALF, t = clamp(((x - ax) * ex + (z - az) * ez) / l2, 0, 1), dx = x - ax - ex * t, dz = z - az - ez * t, d = dx * dx + dz * dz;
+        if (d < D[k + p]) D[k + p] = d;
+      }
+    }
+    // Even-odd fill: flip everything to the right of this edge.
+    const lo = Math.min(az, a[n + 1]), hi = Math.max(az, a[n + 1]);
+    for (let q = Math.ceil((lo + HALF) / GC); q * GC - HALF < hi && q < GN; q++) {
+      const z = q * GC - HALF, x = ax + (ex * (z - az)) / ez;
+      for (let p = Math.max(0, Math.ceil((x + HALF) / GC)); p < GN; p++) inside[q * GN + p] ^= 1;
+    }
+  }
+  for (let k = 0; k < D.length; k++) D[k] = Math.sqrt(Math.min(D[k], 1.7e6)) * (inside[k] ? 1 : -1);
+  return D;
+}
+function blur(a, times) {
+  for (let it = 0; it < times; it++) {
+    const b = new Float32Array(a.length);
+    for (let j = 0; j < GN; j++) for (let i = 0; i < GN; i++) {
+      const l = i ? i - 1 : 0, r = i < GN - 1 ? i + 1 : i, u = j ? j - 1 : 0, d = j < GN - 1 ? j + 1 : j;
+      b[j * GN + i] = (a[j * GN + i] * 4 + (a[j * GN + l] + a[j * GN + r] + a[u * GN + i] + a[d * GN + i]) * 2 + a[u * GN + l] + a[u * GN + r] + a[d * GN + l] + a[d * GN + r]) / 16;
+    }
+    a = b;
+  }
+  return a;
+}
+const bilinear = (g, x, z) => {
+  const u = clamp((x + HALF) / GC, 0, GN - 1.001), v = clamp((z + HALF) / GC, 0, GN - 1.001), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * GN + i;
+  return (g[k] * (1 - a) + g[k + 1] * a) * (1 - b) + (g[k + GN] * (1 - a) + g[k + GN + 1] * a) * b;
+};
+
+const coastGrid = outlineGrid([PUNE.COAST]), coastSoft = blur(coastGrid, 5), cityGrid = outlineGrid([PUNE.CITY]);
+
 /** Metres inland from the shore (negative at sea). */
-export function inland(x, z) {
-  const r = Math.hypot(x, z);
-  const a = Math.atan2(z, x);
-  let e = (shore(a) - r) * polar(slant, a);
-  if (e < 0) for (const [ix, iz, ir] of ISLETS) { const d = Math.hypot(x - ix, z - iz); if (d < ir + 200) e = Math.max(e, ir - d + 0.22 * ir * noise2(x / 60, z / 60 + ix)); }
-  return e;
-}
-
-/** The same without the ragged edge, for road heights. */
-const inlandSmooth = (x, z) => { const a = Math.atan2(z, x); return (polar(smoothShore, a) - Math.hypot(x, z)) * polar(slant, a); };
-
-export { cityDist };
+export const inland = (x, z) => bilinear(coastGrid, x, z) + 5 * noise2(x / 31, z / 31 + 7);
+/** Metres to the edge of the city: negative inside, positive outside. */
+export const cityDist = (x, z) => -bilinear(cityGrid, x, z);
 
 const SEEDS = [
-  ['alpine', -150, -1950, 1.0], ['alpine', 700, -1800, 0.9], ['forest', -1850, -350, 1.0], ['forest', -1500, -1050, 0.85],
-  ['meadow', -250, 150, 1.0], ['meadow', 350, -650, 0.8], ['meadow', -900, 900, 0.8], ['city', 1210, -70, 1.1],
-  ['desert', 900, 1700, 1.0], ['desert', 1700, 1350, 0.95], ['desert', 100, 1900, 0.8], ['meadow', 1500, -1200, 0.75],
+  ['alpine', -1350, -2050, 1.0], ['alpine', -1950, -1500, 0.95], ['alpine', -700, -1750, 0.75], ['forest', -2450, -500, 1.0], ['forest', -2400, 500, 1.0], ['forest', -1900, 1350, 0.85],
+  ['meadow', -300, 250, 1.0], ['meadow', -250, -900, 0.95], ['meadow', -500, 1300, 0.8], ['meadow', -1300, -500, 0.7], ['meadow', 100, -1700, 0.8],
+  ['desert', 1300, 1250, 1.0], ['desert', 2300, 1900, 1.0], ['desert', 800, 750, 0.62],
 ];
 
 /** The region at a spot. Borders wander so they do not look drawn with a ruler. */
@@ -71,9 +78,8 @@ export function regionAt(x, z) {
     const d = Math.hypot(wx - sx, wz - sz) / k;
     if (d < best) { best = d; r = name; }
   }
-  if (r === 'city') r = 'meadow';
   const edge = inland(x, z) + 60 * noise2(x / 260, z / 260);
-  if (edge < (r === 'alpine' ? 120 : r === 'desert' || r === 'forest' ? 300 : 560)) return 'coast';
+  if (edge < (r === 'alpine' ? 70 : r === 'forest' ? 130 : r === 'desert' ? 150 : 260)) return 'coast';
   return r;
 }
 
@@ -110,72 +116,190 @@ export function blendRegions(x, z, fn) {
 
 const bump = (x, z, cx, cz, sx, sz) => Math.exp(-((x - cx) ** 2) / (2 * sx * sx) - (z - cz) ** 2 / (2 * sz * sz));
 
-/** The smooth surface every road lies on. */
-export function base(x, z) {
-  let h = 15 + 9 * fbm(x / 900 + 1.7, z / 900 + 4.2, 2);
-  h += 98 * bump(x, z, -100, -1790, 900, 390) + 34 * bump(x, z, -1750, -500, 520, 700) + 26 * bump(x, z, 900, 1750, 800, 420);
-  // The city stands on level ground.
-  if (x > BOX.x0 - 440 && x < BOX.x1 + 440 && z > BOX.z0 - 440 && z < BOX.z1 + 440) h = lerp(14, h, smoothstep(40, 420, cityDist(x, z)));
-  const e = inlandSmooth(x, z);
-  return lerp(3.2, h, smoothstep(40, 640, e) * 0.55 + smoothstep(100, 420, e) * 0.45);
+// --- rivers and lakes ------------------------------------------------------------------------------
+//
+// A river has a water level that only ever falls on its way down. The ground is drawn to that level on
+// both sides, so rivers sit in shallow valleys and roads cross them on bridges a few metres up.
+
+const hills = (x, z) => {
+  let h = 17 + 10 * fbm(x / 900 + 1.7, z / 900 + 4.2, 2);
+  h += 92 * bump(x, z, -1450, -1950, 430, 330) + 60 * bump(x, z, -2050, -1250, 300, 380) + 46 * bump(x, z, -2350, 150, 330, 900) + 38 * bump(x, z, -1900, 1500, 420, 330) + 22 * bump(x, z, 1500, 1300, 620, 330) + 20 * bump(x, z, -150, 1050, 420, 260);
+  const c = cityDist(x, z);
+  if (c < 460) h = lerp(13, h, smoothstep(30, 440, c));
+  const e = bilinear(coastSoft, x, z);
+  return lerp(3.6, h, smoothstep(20, 520, e) * 0.55 + smoothstep(60, 330, e) * 0.45);
+};
+
+const BANK = 3.4; // how far the ground beside the water stands above it
+export const lakes = PUNE.LAKES.map((a) => ({ pts: pairs(a), level: 0 }));
+const lakeGrids = lakes.map((l) => {
+  // Each lake keeps its own small distance grid.
+  const xs = l.pts.map((p) => p[0]), zs = l.pts.map((p) => p[1]), c = 8, x0 = Math.min(...xs) - 64, z0 = Math.min(...zs) - 64;
+  const w = Math.ceil((Math.max(...xs) + 64 - x0) / c) + 1, h = Math.ceil((Math.max(...zs) + 64 - z0) / c) + 1, D = new Float32Array(w * h);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const x = x0 + i * c, z = z0 + j * c;
+    let d = 1e9, odd = false;
+    l.pts.forEach(([ax, az], k) => {
+      const [bx, bz] = l.pts[(k + 1) % l.pts.length], ex = bx - ax, ez = bz - az, t = clamp(((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1), 0, 1);
+      d = Math.min(d, (x - ax - ex * t) ** 2 + (z - az - ez * t) ** 2);
+      if (az > z !== bz > z && x < (ex * (z - az)) / ez + ax) odd = !odd;
+    });
+    D[j * w + i] = Math.sqrt(d) * (odd ? -1 : 1);
+  }
+  return { x0, z0, x1: x0 + (w - 1) * c, z1: z0 + (h - 1) * c, w, c, D };
+});
+/** Distance to the shore of a lake: negative on the water. */
+function lakeDist(k, x, z) {
+  const g = lakeGrids[k];
+  if (x <= g.x0 || z <= g.z0 || x >= g.x1 || z >= g.z1) return 64;
+  const u = (x - g.x0) / g.c, v = (z - g.z0) / g.c, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, q = j * g.w + i, D = g.D;
+  return (D[q] * (1 - a) + D[q + 1] * a) * (1 - b) + (D[q + g.w] * (1 - a) + D[q + g.w + 1] * a) * b;
 }
+
+export const rivers = PUNE.RIVERS.map((r, idx) => ({ id: r.name, name: r.name, into: r.into, idx, rank: 0, path: new Path(pairs(r.pts).map((p) => [...p, 0]), { width: r.hw * 2, step: 8, smooth: 3 }) }));
+for (const r of rivers) {
+  const p = r.path, n = p.n, L = (r.L = new Float64Array(n)), main = rivers.find((q) => q.name === r.into);
+  let end = 0.08; // just clear of the sea
+  if (main) { let bd = 1e9; for (let i = 0; i < main.path.n; i++) { const d = Math.hypot(main.path.X[i] - p.X[n - 1], main.path.Z[i] - p.Z[n - 1]); if (d < bd) { bd = d; end = main.L[i]; } } }
+  for (let i = 0; i < n; i++) L[i] = Math.max(end, Math.min(i ? L[i - 1] : 1e9, hills(p.X[i], p.Z[i]) - BANK - 0.6));
+  // A lake on the river is flat from end to end.
+  lakes.forEach((l, k) => {
+    let a = -1, b = -1;
+    for (let i = 0; i < n; i++) if (lakeDist(k, p.X[i], p.Z[i]) < 4) { if (a < 0) a = i; b = i; }
+    if (a >= 0 && !l.river) { l.river = r; l.level = L[b]; for (let i = a; i <= b; i++) L[i] = L[b]; }
+  });
+  for (let i = 1; i < n; i++) L[i] = Math.min(L[i], L[i - 1]);
+  for (let i = 0; i < n; i++) L[i] = lerp(L[i], end, smoothstep(n - 14, n - 1, i));
+}
+for (const l of lakes) if (!l.river) l.level = Math.min(...l.pts.map((p) => hills(p[0], p[1]))) - BANK;
+
+/** Rivers start as streams. */
+const flow = (p, s) => p.hw * clamp(0.45 + s / 420, 0, 1);
+export const riverWidth = (r, i) => flow(r.path, i * r.path.ds);
+
+// The smooth surface every road lies on: hills, drawn down to the water. Kept on a grid and read back
+// through a cubic spline, which is quick and has no creases.
+const baseGrid = new Float32Array(GN * GN);
+{
+  const near = new Float32Array(GN * GN).fill(1e9), sum = new Float32Array(GN * GN), wt = new Float32Array(GN * GN), R = 300;
+  const splat = (x, z, hw, level, weight) => {
+    const i0 = Math.max(0, Math.ceil((x - R + HALF) / GC)), i1 = Math.min(GN - 1, Math.floor((x + R + HALF) / GC)), j0 = Math.max(0, Math.ceil((z - R + HALF) / GC)), j1 = Math.min(GN - 1, Math.floor((z + R + HALF) / GC));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const d = Math.max(0, Math.hypot(i * GC - HALF - x, j * GC - HALF - z) - hw), k = j * GN + i, w = weight / (d + 10) ** 4;
+      if (d < near[k]) near[k] = d;
+      sum[k] += w * level; wt[k] += w;
+    }
+  };
+  for (const r of rivers) for (let i = 0; i < r.path.n; i += 2) splat(r.path.X[i], r.path.Z[i], r.path.hw, r.L[i], 1);
+  for (const l of lakes) for (let i = 0; i < l.pts.length; i++) {
+    const a = l.pts[i], b = l.pts[(i + 1) % l.pts.length], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 16);
+    for (let k = 0; k < n; k++) splat(a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n, 0, l.level, 1);
+  }
+  for (let j = 0; j < GN; j++) for (let i = 0; i < GN; i++) {
+    const k = j * GN + i, h = hills(i * GC - HALF, j * GC - HALF);
+    baseGrid[k] = near[k] < R ? lerp(sum[k] / wt[k] + BANK, h, smoothstep(14, R - 20, near[k])) : h;
+  }
+  // No road may climb more than about 1 in 9: lower whatever stands too steeply over its neighbours.
+  const a = GC * 0.105, b = a * Math.SQRT2, low = (k, q, c) => { if (baseGrid[q] + c < baseGrid[k]) baseGrid[k] = baseGrid[q] + c; };
+  for (let it = 0; it < 2; it++) {
+    for (let j = 1; j < GN; j++) for (let i = 1; i < GN - 1; i++) { const k = j * GN + i; low(k, k - 1, a); low(k, k - GN, a); low(k, k - GN - 1, b); low(k, k - GN + 1, b); }
+    for (let j = GN - 2; j >= 0; j--) for (let i = GN - 2; i > 0; i--) { const k = j * GN + i; low(k, k + 1, a); low(k, k + GN, a); low(k, k + GN + 1, b); low(k, k + GN - 1, b); }
+  }
+}
+/** Height of the surface every road lies on. */
+export function base(x, z) {
+  const u = clamp((x + HALF) / GC, 1, GN - 3), v = clamp((z + HALF) / GC, 1, GN - 3), i = Math.floor(u), j = Math.floor(v), t = u - i, s = v - j;
+  const a = 1 - t, b = 1 - s, w0 = (a * a * a) / 6, w1 = (3 * t * t * t - 6 * t * t + 4) / 6, w3 = (t * t * t) / 6, w2 = 1 - w0 - w1 - w3;
+  let k = (j - 1) * GN + i, h = 0;
+  for (let q = 0; q < 4; q++, k += GN) {
+    const m = q === 0 ? (b * b * b) / 6 : q === 1 ? (3 * s * s * s - 6 * s * s + 4) / 6 : q === 2 ? (3 * b * b * b - 6 * b * b + 4) / 6 : (s * s * s) / 6;
+    h += m * (baseGrid[k - 1] * w0 + baseGrid[k] * w1 + baseGrid[k + 1] * w2 + baseGrid[k + 2] * w3);
+  }
+  return h;
+}
+
+// Capping the slopes can lower the ground beside a river, so let the water settle to it.
+const settle = (level, x, z) => Math.max(0.08, Math.min(level, base(x, z) - 3.1));
+for (const l of lakes) l.level = l.pts.reduce((v, p) => settle(v, p[0], p[1]), l.level);
+for (const r of rivers) {
+  const p = r.path, n = p.n, L = r.L, main = rivers.find((q) => q.name === r.into);
+  for (let i = 0; i < n; i++) L[i] = Math.min(settle(L[i], p.X[i], p.Z[i]), i ? L[i - 1] : 1e9);
+  lakes.forEach((l, k) => {
+    if (l.river !== r) return;
+    let a = -1, b = -1;
+    for (let i = 0; i < n; i++) if (lakeDist(k, p.X[i], p.Z[i]) < 4) { if (a < 0) a = i; b = i; }
+    l.level = Math.min(l.level, L[b]);
+    for (let i = a; i <= b; i++) L[i] = l.level;
+    for (let i = b + 1; i < n; i++) L[i] = Math.min(L[i], L[i - 1]);
+  });
+  if (!main) continue;
+  let bd = 1e9, end = 0;
+  for (let i = 0; i < main.path.n; i++) { const d = Math.hypot(main.path.X[i] - p.X[n - 1], main.path.Z[i] - p.Z[n - 1]); if (d < bd) { bd = d; end = main.L[i]; } }
+  for (let i = 0; i < n; i++) L[i] = lerp(Math.max(L[i], end), end, smoothstep(n - 14, n - 1, i));
+}
+
+/** The nearest fresh water: `edge` metres from the bank (negative on the water) and its `level`. */
+export function waterAt(x, z, out = {}) {
+  out.edge = 1e3; out.level = 0; out.lake = false;
+  const n = riverIndex.near(x, z, _rn);
+  if (n.road) {
+    const r = n.road, k = n.i;
+    out.edge = n.dist - flow(r.path, n.s); out.level = r.L[k] + (r.L[Math.min(r.path.n - 1, k + 1)] - r.L[k]) * (n.s / r.path.ds - k);
+  }
+  for (let k = 0; k < lakes.length; k++) {
+    const d = lakeDist(k, x, z);
+    if (d < 40 && d < out.edge) { out.edge = d; out.level = lakes[k].level; out.lake = true; }
+  }
+  return out;
+}
+const _rn = {}, _w = {};
 
 /*
  * kind     highway | coast | lane | street | dirt
  * snap     join the ends to the nearest point of another road
  */
 const ROADS = [
-  { id: 'ring', name: 'Ring Highway', kind: 'highway', closed: true, pts: [[-190, -1230, 260], [360, -1370, 300], [860, -1080, 260], [1430, -1210, 260], [1900, -830, 280], [1830, -330, 260], [2110, 90, 260], [1890, 540, 260], [1840, 1010, 260], [1330, 1150, 240], [900, 1420, 260], [370, 1280, 280], [-40, 1520, 260], [-560, 1230, 260], [-930, 1010, 240], [-1400, 880, 240], [-1230, 370, 280], [-1500, -80, 280], [-1290, -520, 260], [-1260, -930, 220], [-790, -1160, 280]] },
+  { id: 'ring', name: 'Ring Highway', kind: 'highway', closed: true, pts: [[-1240, -330, 260], [-880, -430, 240], [-560, -330, 220], [-330, -40, 240], [40, 90, 240], [330, 330, 240], [270, 690, 240], [-20, 930, 240], [-330, 940, 220], [-640, 1180, 240], [-1010, 1130, 220], [-1370, 1230, 230], [-1760, 1130, 230], [-1960, 820, 220], [-1880, 520, 200], [-2060, 230, 220], [-1960, -120, 220], [-1620, -210, 220]] },
   { id: 'coast', name: 'Coast Highway', kind: 'coast', closed: true, coast: true },
-  // Links between the two loops.
-  { id: 'horn', name: 'White Horn Pass', kind: 'lane', snap: true, pts: [[-250, -1330, 0], [-310, -1500, 60], [-560, -1560, 45], [-590, -1680, 40], [-230, -1720, 38], [-190, -1830, 38], [-520, -1880, 40], [-540, -2010, 45], [-250, -2090, 70], [-180, -2320, 70], [-120, -2520, 0]] },
-  { id: 'glacier', name: 'Glacier Road', kind: 'lane', snap: true, pts: [[900, -1170, 0], [960, -1400, 90], [700, -1600, 80], [760, -1830, 80], [1060, -1980, 90], [1180, -2300, 0]] },
-  { id: 'eastgate', name: 'East Gate', kind: 'highway', snap: true, pts: [[2010, -100, 0], [2300, -60, 200], [2640, -160, 0]] },
-  { id: 'mesa', name: 'Mesa Road', kind: 'lane', snap: true, pts: [[1500, 1180, 0], [1640, 1400, 120], [1560, 1600, 90], [1660, 1790, 0]] },
-  { id: 'canyon', name: 'Canyon Road', kind: 'lane', snap: true, pts: [[300, 1430, 0], [330, 1660, 80], [120, 1790, 70], [180, 1990, 80], [420, 2090, 80], [380, 2500, 0]] },
-  { id: 'dune', name: 'Dune Road', kind: 'lane', snap: true, pts: [[-760, 1290, 0], [-1000, 1560, 160], [-980, 1840, 120], [-1240, 2120, 0]] },
-  { id: 'timber', name: 'Timber Road', kind: 'lane', snap: true, pts: [[-1390, 260, 0], [-1620, 330, 110], [-1810, 160, 90], [-2030, 250, 100], [-2260, 60, 90], [-2560, 120, 0]] },
-  { id: 'foxhollow', name: 'Fox Hollow', kind: 'lane', snap: true, pts: [[-1180, -830, 0], [-1450, -900, 100], [-1600, -760, 80], [-1850, -860, 90], [-2040, -1090, 100], [-2220, -1330, 0]] },
-  { id: 'link', name: 'City Link', kind: 'highway', snap: true, pts: [[1700, -120, 0], [1830, -60, 130], [2090, -20, 0]] },
-  // Country lanes inside the ring.
-  { id: 'vale', name: 'Vale Lane', kind: 'lane', snap: true, pts: [[770, -70, 0], [560, -60, 120], [330, 60, 140], [60, 40, 120], [-180, 180, 120], [-480, 120, 130], [-760, 260, 120], [-1020, 120, 120], [-1420, 60, 0]] },
-  { id: 'mill', name: 'Mill Lane', kind: 'lane', snap: true, pts: [[-60, -1330, 0], [-20, -1080, 120], [-240, -860, 110], [-160, -600, 110], [-330, -380, 100], [-210, -120, 110], [-260, 170, 0]] },
-  { id: 'orchard', name: 'Orchard Lane', kind: 'lane', snap: true, pts: [[-60, 110, 0], [40, 360, 110], [-120, 600, 110], [80, 820, 120], [20, 1080, 120], [120, 1420, 0]] },
-  { id: 'brook', name: 'Brook Lane', kind: 'lane', snap: true, pts: [[-620, 200, 0], [-660, 480, 110], [-460, 700, 110], [-620, 960, 120], [-540, 1340, 0]] },
-  { id: 'ridgeway', name: 'Ridgeway', kind: 'lane', snap: true, pts: [[-1140, -740, 0], [-860, -640, 120], [-640, -760, 110], [-200, -740, 0]] },
-  { id: 'farm', name: 'Farm Road', kind: 'lane', snap: true, pts: [[-190, -480, 0], [140, -420, 120], [360, -620, 110], [620, -520, 110], [780, -470, 0]] },
-  { id: 'southgate', name: 'South Gate', kind: 'highway', snap: true, pts: [[1144, 320, 0], [1144, 620, 200], [1040, 900, 220], [1080, 1350, 0]] },
-  { id: 'northgate', name: 'North Gate', kind: 'highway', snap: true, pts: [[1144, -460, 0], [1150, -700, 220], [1260, -1110, 0]] },
-  { id: 'hill', name: 'Hill Lane', kind: 'lane', snap: true, pts: [[20, 700, 0], [300, 640, 110], [500, 780, 110], [760, 700, 110], [1120, 760, 0]] },
+  // Highways out of the city, along the real ones.
+  { id: 'nagar', name: 'Nagar Highway', kind: 'highway', snap: true, pts: [[-745, 150, 0], [-560, 20, 200], [-300, -90, 200], [20, -270, 220], [230, -500, 200], [500, -590, 0]] },
+  { id: 'solapur', name: 'Solapur Highway', kind: 'highway', snap: true, pts: [[-775, 520, 0], [-540, 560, 220], [-180, 540, 260], [290, 610, 240], [640, 800, 240], [1000, 900, 220], [1330, 1130, 200], [1640, 1230, 180], [1760, 1480, 180], [2120, 1560, 200], [2420, 1800, 200], [2520, 2050, 0]] },
+  { id: 'satara', name: 'Satara Highway', kind: 'highway', snap: true, pts: [[-1290, 850, 0], [-1270, 1080, 180], [-1150, 1330, 200], [-1000, 1600, 0]] },
+  { id: 'nashik', name: 'Nashik Highway', kind: 'highway', snap: true, pts: [[-1090, 110, 0], [-1170, -120, 160], [-1210, -330, 200], [-1190, -640, 200], [-1030, -930, 200], [-1000, -1290, 220], [-860, -1600, 200], [-540, -1800, 180], [-360, -2010, 0]] },
+  { id: 'mumbai', name: 'Mumbai Expressway', kind: 'highway', snap: true, pts: [[-1660, 270, 0], [-1800, 60, 160], [-1930, -190, 180], [-2230, -330, 180], [-2540, -290, 180], [-2800, -330, 0]] },
+  // Country lanes.
+  { id: 'horn', name: 'Horn Pass', kind: 'lane', snap: true, pts: [[-990, -1420, 0], [-1170, -1510, 60], [-1190, -1640, 40], [-1420, -1620, 38], [-1450, -1720, 36], [-1220, -1780, 38], [-1240, -1890, 40], [-1500, -1870, 45], [-1580, -2000, 60], [-1440, -2110, 60], [-1500, -2300, 0]] },
+  { id: 'bhima', name: 'Bhimashankar Road', kind: 'lane', snap: true, pts: [[-1190, -650, 0], [-1340, -800, 90], [-1430, -1010, 90], [-1640, -1090, 80], [-1730, -1330, 80], [-1960, -1380, 80], [-2060, -1250, 70], [-2220, -1310, 0]] },
+  { id: 'junnar', name: 'Junnar Road', kind: 'lane', snap: true, pts: [[-760, -1690, 0], [-890, -1880, 100], [-840, -2070, 90], [-1060, -2190, 90], [-1140, -2360, 0]] },
+  { id: 'lonavala', name: 'Lonavala Road', kind: 'lane', snap: true, pts: [[-2060, -260, 0], [-2060, -470, 90], [-1890, -640, 90], [-2010, -840, 90], [-2220, -830, 80], [-2290, -1020, 80], [-2470, -960, 0]] },
+  { id: 'mulshi', name: 'Mulshi Road', kind: 'lane', snap: true, pts: [[-1880, 480, 0], [-2080, 510, 90], [-2200, 400, 90], [-2330, 590, 90], [-2500, 720, 80], [-2690, 640, 0]] },
+  { id: 'panshet', name: 'Panshet Road', kind: 'lane', snap: true, pts: [[-1960, 790, 0], [-2060, 1000, 100], [-2240, 1020, 90], [-2330, 1150, 80], [-2560, 1090, 0]] },
+  { id: 'velhe', name: 'Velhe Road', kind: 'lane', snap: true, pts: [[-1640, 1160, 0], [-1690, 1390, 100], [-1920, 1330, 90], [-1990, 1480, 80], [-2200, 1420, 0]] },
+  { id: 'bhor', name: 'Bhor Road', kind: 'lane', snap: true, pts: [[-1200, 1240, 0], [-1330, 1440, 110], [-1310, 1700, 100], [-1500, 1760, 90], [-1590, 1900, 90], [-1500, 2020, 0]] },
+  { id: 'saswad', name: 'Saswad Road', kind: 'lane', snap: true, pts: [[-870, 740, 0], [-800, 910, 110], [-590, 960, 110], [-440, 1240, 110], [-150, 1180, 120], [90, 1360, 120], [350, 1250, 120], [560, 1380, 120], [830, 1330, 110], [1010, 1500, 110], [1350, 1390, 110], [1700, 1350, 0]] },
+  { id: 'jejuri', name: 'Jejuri Road', kind: 'lane', snap: true, pts: [[-190, 1190, 0], [-260, 1400, 110], [-150, 1560, 110], [-200, 1760, 0]] },
+  { id: 'baramati', name: 'Baramati Road', kind: 'lane', snap: true, pts: [[680, 820, 0], [760, 1050, 110], [650, 1210, 110], [720, 1530, 120], [600, 1750, 110], [680, 1950, 0]] },
+  { id: 'indapur', name: 'Indapur Road', kind: 'lane', snap: true, pts: [[1090, 940, 0], [1190, 820, 100], [1410, 850, 100], [1560, 1010, 0]] },
+  { id: 'dune', name: 'Dune Road', kind: 'lane', snap: true, pts: [[1760, 1480, 0], [1610, 1640, 110], [1700, 1830, 100], [1560, 2050, 0]] },
+  { id: 'shirur', name: 'Shirur Road', kind: 'lane', snap: true, pts: [[190, -450, 0], [130, -650, 110], [-90, -760, 110], [-60, -980, 100], [-300, -1100, 110], [-270, -1330, 100], [-500, -1450, 100], [-560, -1780, 0]] },
+  { id: 'vel', name: 'Vel Valley Lane', kind: 'lane', snap: true, pts: [[-1180, -520, 0], [-960, -660, 120], [-700, -620, 120], [-560, -800, 110], [-280, -640, 120], [120, -660, 0]] },
+  { id: 'chakan', name: 'Chakan Road', kind: 'lane', snap: true, pts: [[-1010, -1100, 0], [-800, -1010, 120], [-560, -1100, 110], [-290, -1130, 0]] },
+  { id: 'vale', name: 'Vale Lane', kind: 'lane', snap: true, pts: [[-560, 550, 0], [-490, 380, 110], [-250, 290, 120], [-60, 300, 110], [20, 90, 0]] },
+  { id: 'daund', name: 'Daund Road', kind: 'lane', snap: true, pts: [[320, 380, 0], [520, 330, 110], [680, 470, 110], [850, 440, 100], [980, 640, 100], [960, 890, 0]] },
+  { id: 'mill', name: 'Mill Lane', kind: 'lane', snap: true, pts: [[230, -480, 0], [330, -290, 110], [240, -110, 110], [420, 60, 110], [360, 330, 0]] },
   // Dirt.
-  { id: 'logging', name: 'Logging Trail', kind: 'dirt', snap: true, pts: [[-1700, 260, 0], [-1760, 520, 70], [-1980, 600, 70], [-2140, 480, 60], [-2330, 620, 70], [-2280, 900, 0]] },
-  { id: 'bear', name: 'Bear Trail', kind: 'dirt', snap: true, pts: [[-1760, -810, 0], [-1700, -560, 60], [-1920, -420, 60], [-1800, -210, 60], [-2020, -60, 60], [-1980, 200, 0]] },
-  { id: 'dust', name: 'Dust Trail', kind: 'dirt', snap: true, pts: [[180, 1960, 0], [520, 1830, 80], [760, 1960, 80], [900, 1720, 70], [1180, 1800, 80], [1300, 1600, 70], [1570, 1610, 0]] },
-  { id: 'salt', name: 'Salt Flat Trail', kind: 'dirt', snap: true, pts: [[840, 1860, 0], [900, 2010, 70], [1040, 2180, 0]] },
-  { id: 'marmot', name: 'Marmot Trail', kind: 'dirt', snap: true, pts: [[-540, -1960, 0], [-820, -1960, 70], [-960, -1760, 60], [-1220, -1800, 70], [-1420, -1640, 60], [-1600, -1900, 0]] },
-  { id: 'hedge', name: 'Hedge Trail', kind: 'dirt', snap: true, pts: [[-560, 590, 0], [-840, 640, 70], [-960, 460, 60], [-900, 220, 0]] },
-  { id: 'heath', name: 'Heath Trail', kind: 'dirt', snap: true, pts: [[420, -580, 0], [520, -840, 80], [340, -1000, 80], [440, -1260, 0]] },
+  { id: 'logging', name: 'Logging Trail', kind: 'dirt', snap: true, pts: [[-2000, 380, 0], [-2160, 250, 70], [-2330, 330, 70], [-2420, 160, 60], [-2300, 20, 60], [-2390, -130, 60], [-2330, -320, 0]] },
+  { id: 'bear', name: 'Bear Trail', kind: 'dirt', snap: true, pts: [[-1900, -640, 0], [-1700, -720, 60], [-1610, -560, 60], [-1440, -640, 60], [-1390, -470, 60], [-1220, -480, 0]] },
+  { id: 'marmot', name: 'Marmot Trail', kind: 'dirt', snap: true, pts: [[-1740, -1350, 0], [-1630, -1480, 60], [-1780, -1620, 60], [-1700, -1790, 60], [-1880, -1880, 60], [-1840, -2060, 0]] },
+  { id: 'dust', name: 'Dust Trail', kind: 'dirt', snap: true, pts: [[720, 1500, 0], [900, 1660, 80], [1100, 1610, 80], [1260, 1770, 80], [1450, 1690, 70], [1680, 1750, 0]] },
+  { id: 'salt', name: 'Salt Flat Trail', kind: 'dirt', snap: true, pts: [[2130, 1560, 0], [2060, 1760, 70], [2180, 1900, 70], [2090, 2150, 0]] },
+  { id: 'hedge', name: 'Hedge Trail', kind: 'dirt', snap: true, pts: [[-790, -640, 0], [-820, -820, 70], [-700, -900, 60], [-680, -1060, 0]] },
+  { id: 'heath', name: 'Heath Trail', kind: 'dirt', snap: true, pts: [[-150, 940, 0], [-60, 1080, 80], [130, 1080, 70], [220, 1300, 0]] },
 ];
 
 export const WIDTH = { highway: 16, coast: 11, lane: 8.5, street: 13, dirt: 7.5 };
 export const LIMIT = { highway: 28, coast: 23, lane: 17, street: 13, dirt: 11 }; // traffic speed, m/s
 const RANK = { highway: 4, coast: 3, street: 2, lane: 1, dirt: 0 };
-
-/** The coast highway keeps a few hundred metres inside the shoreline and follows it round every bay. */
-function coastPoints() {
-  const pts = [], n = 46, P = (a) => { const r = polar(smoothShore, a); return [Math.cos(a) * r, Math.sin(a) * r]; };
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2, p = P(a), u = P(a - 0.09), v = P(a + 0.09), tx = v[0] - u[0], tz = v[1] - u[1], l = Math.hypot(tx, tz);
-    const off = 285 + 45 * Math.sin(i * 2.1) + 30 * Math.sin(i * 0.9 + 1);
-    pts.push([p[0] - (tz / l) * off, p[1] + (tx / l) * off, 170]);
-  }
-  // Ease the tight spots so it stays a fast road.
-  for (let it = 0; it < 3; it++) {
-    const c = pts.map((p) => p.slice());
-    for (let i = 0; i < n; i++) for (const k of [0, 1]) pts[i][k] = c[i][k] * 0.5 + (c[(i + 1) % n][k] + c[(i + n - 1) % n][k]) * 0.25;
-  }
-  return pts;
-}
 
 function nearestOn(roads, x, z, skip) {
   let best = null, bd = Infinity;
@@ -193,13 +317,13 @@ function nearestOn(roads, x, z, skip) {
 function buildRoads() {
   const roads = [];
   const add = (def, pts) => {
-    const path = new Path(pts, { closed: !!def.closed, width: WIDTH[def.kind], step: 6, smooth: def.kind === 'street' ? 0 : 6 });
+    const path = new Path(pts, { closed: !!def.closed, width: WIDTH[def.kind], step: 6, smooth: def.kind === 'street' ? 1 : 6 });
     path.base = base;
     path.setElevation(base);
     roads.push({ id: def.id, name: def.name, kind: def.kind, path, rank: RANK[def.kind], idx: roads.length });
   };
-  for (const def of ROADS) if (!def.snap) add(def, def.coast ? coastPoints() : def.pts);
-  for (const c of streets) add({ ...c, kind: 'street' }, c.pts);
+  for (const def of ROADS) if (!def.snap) add(def, def.coast ? pairs(PUNE.COAST_ROAD).map((p) => [...p, 170]) : def.pts);
+  PUNE.STREETS.forEach(([name, closed, pts], i) => add({ id: 'st' + i, name, kind: 'street', closed }, pairs(pts).map((p) => [...p, 0])));
   for (const def of ROADS) {
     if (!def.snap) continue;
     const pts = def.pts.map((p) => p.slice());
@@ -250,9 +374,44 @@ class RoadIndex {
   }
 }
 
+const riverIndex = new RoadIndex(rivers);
+
+/** The city's blocks and where they are. */
+export const lots = PUNE.LOTS.map(([green, a]) => ({ green: !!green, pts: pairs(a) }));
+const lotMap = new Map();
+for (const l of lots) {
+  const xs = l.pts.map((p) => p[0]), zs = l.pts.map((p) => p[1]);
+  l.x0 = Math.min(...xs); l.x1 = Math.max(...xs); l.z0 = Math.min(...zs); l.z1 = Math.max(...zs);
+  l.x = (l.x0 + l.x1) / 2; l.z = (l.z0 + l.z1) / 2;
+  for (let i = Math.floor(l.x0 / 64); i <= Math.floor(l.x1 / 64); i++) for (let j = Math.floor(l.z0 / 64); j <= Math.floor(l.z1 / 64); j++) { const k = i * 4096 + j; if (!lotMap.has(k)) lotMap.set(k, []); lotMap.get(k).push(l); }
+}
+/** The city block at a spot, if any. */
+export function lotAt(x, z) {
+  const list = lotMap.get(Math.floor(x / 64) * 4096 + Math.floor(z / 64));
+  if (list) for (const l of list) {
+    if (x < l.x0 || x > l.x1 || z < l.z0 || z > l.z1) continue;
+    let odd = false;
+    for (let i = 0, j = l.pts.length - 1; i < l.pts.length; j = i++) { const a = l.pts[i], b = l.pts[j]; if (a[1] > z !== b[1] > z && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) odd = !odd; }
+    if (odd) return l;
+  }
+  return null;
+}
+export const buildings = PUNE.BUILDINGS;
+
 export const roads = buildRoads();
 export const ROAD = Object.fromEntries(roads.map((r) => [r.id, r]));
 export const index = new RoadIndex(roads);
+
+/** Stretches of road that cross water, as [first, last] sample. */
+for (const r of roads) {
+  const p = r.path, wet = Array.from({ length: p.n }, (_, i) => waterAt(p.X[i], p.Z[i], _w).edge < p.hw + 9);
+  r.bridges = [];
+  r.onBridge = new Uint8Array(p.n);
+  for (let i = 0, a = -1; i <= p.n; i++) {
+    if (i < p.n && wet[i]) { if (a < 0) a = i; } else if (a >= 0) { r.bridges.push([Math.max(0, a - 1), Math.min(p.n - 1, i)]); a = -1; }
+  }
+  for (const [a, b] of r.bridges) r.onBridge.fill(1, a, b + 1);
+}
 
 // --- places --------------------------------------------------------------------------------------
 
@@ -270,6 +429,7 @@ function roadside(x, z, { kinds = ['highway', 'coast', 'lane'], clear = 70, side
       if (nearJunction(r, i, junction)) continue;
       const lat = -side * (p.hw + out), px = p.X[i] + p.TZ[i] * lat, pz = p.Z[i] - p.TX[i] * lat;
       if (out && index.near(px, pz).edge < out - 2) continue;
+      if (waterAt(p.X[i], p.Z[i], _w).edge < 34 + out || inland(px, pz) < 45) continue;
       score = d;
       best = { road: r, i, s: i * p.ds, x: px, z: pz, h: Math.atan2(p.TX[i], p.TZ[i]), rx: p.X[i], rz: p.Z[i] };
     }
@@ -296,10 +456,10 @@ const garage = (id, name, kind, x, z, opt = {}) => {
   const g = roadside(x, z, { out: 16, clear: 110, kinds: ['lane', 'highway'], ...opt });
   return place({ id, name, type: 'garage', kind, x: g.x, z: g.z, h: g.h, road: g.road.id, s: g.s, rx: g.rx, rz: g.rz, r: 9 });
 };
-export const HQ = garage('hq', 'Festival HQ', 'hq', 250, 40);
-export const DEALER = garage('dealer', 'Solano Motors', 'dealer', 1180, -720, { kinds: ['highway'] });
-garage('tune1', 'Piston Broke Tuning', 'tuning', 1900, 620, { kinds: ['highway'] });
-garage('tune2', 'Pinewood Performance', 'tuning', -1330, -420, { kinds: ['highway'] });
+export const HQ = garage('hq', 'Festival HQ', 'hq', -470, 500);
+export const DEALER = garage('dealer', 'Peacock Motors', 'dealer', -1190, -250, { kinds: ['highway'] });
+garage('tune1', 'Piston Broke Tuning', 'tuning', 40, 100, { kinds: ['highway'] });
+garage('tune2', 'Pinewood Performance', 'tuning', -1960, 700, { kinds: ['highway'] });
 
 for (const c of CHAMPS) {
   const g = roadside(c.near[0], c.near[1], { out: 7, clear: 110 });
@@ -334,7 +494,7 @@ function choose(list, count, apart, perRoad = 99) {
   }
   return got;
 }
-const TRAP_NAMES = ['Long Mile', 'Harbour Blast', 'Needle Eye', 'Sprinter', 'Red Line', 'Sea Breeze', 'Low Pass', 'Flat Out', 'Arrow', 'Last Gasp'];
+const TRAP_NAMES = ['Long Mile', 'Ghat Blast', 'Needle Eye', 'Sprinter', 'Red Line', 'Sea Breeze', 'Low Pass', 'Flat Out', 'Arrow', 'Last Gasp'];
 const regionName = (x, z) => REGIONS[regionAt(x, z)].name;
 [['highway', 4, 1500], ['coast', 3, 2000], ['lane', 2, 1500], ['street', 1, 100]].flatMap(([k, n, apart]) => choose(windows([k], 260, (p, i, m) => -turn(p, i, m) + 0.0001 * ((i * 37) % 11)), n, apart, k === 'lane' ? 1 : 99))
   .forEach((w, i) => {
@@ -345,7 +505,7 @@ const zone = (type, id, name, w, targets, unit) => {
   const p = w.road.path, e = p.wrapI(w.i + w.n);
   place({ id, name, type, x: p.X[p.wrapI(w.i)], z: p.Z[p.wrapI(w.i)], x2: p.X[e], z2: p.Z[e], h: Math.atan2(p.TX[w.i], p.TZ[w.i]), road: w.road.id, s: w.i * p.ds, len: w.n * p.ds, targets, unit, area: regionName(w.x, w.z) });
 };
-const DRIFT_NAMES = ['Horn Hairpins', 'Snake Bend', 'Glacier Slide', 'Canyon Twist', 'Timber Sweep', 'Hollow Curl', 'Dune Drift'];
+const DRIFT_NAMES = ['Horn Hairpins', 'Snake Bend', 'Cobra Curl', 'Ghat Twist', 'Timber Sweep', 'Monsoon Slide', 'Dune Drift'];
 choose(windows(['lane'], 330, turn), 7, 380, 2).forEach((w, i) => zone('drift', 'drift' + i, DRIFT_NAMES[i], w, DRIFT_TARGETS, 'points'));
 const AVG_NAMES = ['Ring Run', 'Coast Run', 'Northern Run', 'Shoreline Run'];
 [['highway', 2, 1600], ['coast', 2, 2200]].flatMap(([k, n, apart]) => choose(windows([k], 1150, (p, i, m) => -Math.abs(turn(p, i, m) - 0.6)), n, apart).map((w) => [k, w]))
@@ -371,12 +531,30 @@ export const boards = (() => {
       x = p.X[i] + p.TZ[i] * lat; z = p.Z[i] - p.TX[i] * lat; h = Math.atan2(p.TX[i], p.TZ[i]) + R.range(-0.5, 0.5);
       if (index.near(x, z).edge < 8) continue;
     }
-    if (inland(x, z) < 90 || places.some((q) => Math.hypot(q.x - x, q.z - z) < 45)) continue;
+    if (inland(x, z) < 60 || waterAt(x, z, _w).edge < 16 || places.some((q) => Math.hypot(q.x - x, q.z - z) < 45)) continue;
     if (out.some((b) => Math.hypot(b.x - x, b.z - z) < (inCity ? 180 : 420))) continue;
     out.push({ x, z, h });
   }
   return out;
 })();
+
+/** Paved ground beside the road: garage forecourts and lay-bys. `a` is the way it faces, `w` and `d` half its size. */
+export const pads = places.filter((p) => p.r).map((p) => {
+  if (p.type !== 'garage') return { x: p.x, z: p.z, a: p.h, w: 8.5, d: 10, garage: false };
+  const a = Math.atan2(p.rx - p.x, p.rz - p.z);
+  return { x: p.x - Math.sin(a) * 3, z: p.z - Math.cos(a) * 3, a, w: p.kind === 'hq' ? 23 : 15, d: 15, garage: true };
+});
+const padCorner = (p, u, v) => [p.x + Math.cos(p.a) * u + Math.sin(p.a) * v, p.z - Math.sin(p.a) * u + Math.cos(p.a) * v];
+for (const p of pads) p.pts = [padCorner(p, -p.w, -p.d), padCorner(p, p.w, -p.d), padCorner(p, p.w, p.d), padCorner(p, -p.w, p.d)];
+export function padAt(x, z, m = 0) {
+  for (const p of pads) {
+    const dx = x - p.x, dz = z - p.z;
+    if (dx > 40 || dx < -40 || dz > 40 || dz < -40) continue;
+    const c = Math.cos(p.a), s = Math.sin(p.a);
+    if (Math.abs(dx * c - dz * s) < p.w + m && Math.abs(dx * s + dz * c) < p.d + m) return p;
+  }
+  return null;
+}
 
 /** Lay-bys kept clear of trees and buildings. */
 export const clearings = [

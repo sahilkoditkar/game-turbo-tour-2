@@ -273,7 +273,7 @@ input[type=range]::-moz-range-thumb { width: 18px; height: 32px; background: var
 .touch-on .board { display: none; }
 .touch-on .lvl b { font-size: 20px; } .touch-on .xpbar { width: 78px; } .touch-on .cr { font-size: 17px; } .touch-on .region { font-size: 14px; }
 .touch-on .nav { padding: 5px 14px 5px 8px; } .touch-on .nav-i { width: 28px; height: 28px; } .touch-on .nav b { font-size: 19px; } .touch-on .nav i { font-size: 14px; }
-.touch-on .toasts { top: calc(var(--t) + 58px); } .touch-on .toast { font-size: 15px; padding: 7px 11px; }
+.touch-on .toasts { top: calc(var(--t) + 66px); } .touch-on .toast { font-size: 15px; padding: 7px 11px; }
 .touch-on .prompt { bottom: auto; top: calc(var(--t) + 58px); } .touch-on .task { bottom: auto; top: calc(var(--t) + 58px); } .touch-on .task p { font-size: 14px; max-width: 42vw; padding: 7px 13px; } .touch-on .big { top: 22%; } .touch-on .big i { font-size: 15px; padding: 3px 12px; margin-top: 4px; }
 .touch-on .ch { padding: 6px 16px 9px; min-width: 190px; } .touch-on .ch b { font-size: 27px; }
 .touch { position: fixed; inset: 0; pointer-events: none; touch-action: none; }
@@ -336,3 +336,6 @@ input[type=range]::-moz-range-thumb { width: 18px; height: 32px; background: var
 }
 @media (max-width: 700px) and (min-height: 481px) { .main { grid-template-columns: 1fr; } .main::before, .main::after { width: 100vw; clip-path: none; height: 74%; } .main::after { display: none; } .setup { grid-template: auto 1fr 1fr auto / 1fr; } .tracks { grid-row: auto; } .card { grid-template-columns: 1fr; } .art { display: none; } }
 @media (prefers-reduced-motion: reduce) { .screen, .mi, .big.show, .toast, .prompt { animation: none; } }
+.map-card:not([hidden]) ~ .map-credit { display: none; }
+.map-credit { position: absolute; left: calc(var(--l, 0px) + 8px); bottom: 4px; margin: 0; font-size: 10px; color: #fff4e0; opacity: .85; text-shadow: 0 1px 2px #17191f; pointer-events: none; }
+.is-touch .toasts i { display: none; }

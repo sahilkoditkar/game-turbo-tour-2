@@ -169,14 +169,15 @@ export class Debris {
   }
 }
 
-const DUST = { dirt: '#b08d63', grass: '#8c8a5c', sand: '#d9b27c', snow: '#f1f5f7', asphalt: '#dcdcd8', kerb: '#dcdcd8' };
+const DUST = { dirt: '#b08d63', grass: '#8c8a5c', sand: '#d9b27c', snow: '#f1f5f7', water: '#dff1f6', asphalt: '#dcdcd8', kerb: '#dcdcd8' };
 
 /** Tyre smoke, dust and marks for one car. */
 export function carEffects(car, model, pose, fx, key, dt) {
   const { particles, skids } = fx;
   const v = car.speed, onGround = car.gap < 0.12;
   const loose = car.surface === 'dirt' || car.surface === 'grass' || car.surface === 'sand' || car.surface === 'snow';
-  const slip = Math.abs(car.slip) * (v > 5 ? 1 : 0);
+  const splash = car.surface === 'water';
+  const slip = splash ? 0 : Math.abs(car.slip) * (v > 5 ? 1 : 0);
   const launch = car.input.throttle > 0.8 && car.vf < 9 && car.vf > 0.5 && !loose ? 0.6 : 0;
   const lock = car.input.brake > 0.92 && v > 12 ? 0.3 : 0;
   const mark = onGround ? Math.max(slip > 0.13 ? Math.min(1, (slip - 0.1) * 2.4) : 0, car.under * 0.45, launch, lock) : 0;
@@ -185,6 +186,11 @@ export function carEffects(car, model, pose, fx, key, dt) {
     const w = model.wheels[i].position, x = pose.x + c * w.x + s * w.z, z = pose.z - s * w.x + c * w.z;
     const y = pose.y + car.nx * (x - pose.x) + car.nz * (z - pose.z);
     const rear = i > 1, m = rear ? mark : Math.max(car.under * 0.5, lock, slip > 0.3 ? 0.3 : 0) * (onGround ? 1 : 0);
+    if (splash) {
+      skids.mark(key + i, x, y, z, pose.h, 0, p.tw);
+      if (v > 2 && Math.random() < dt * Math.min(70, v * 6)) particles.dust(x, y + 0.35, z, car.vx * 1.1, car.vz * 1.1, DUST.water, Math.min(1.1, v / 11));
+      continue;
+    }
     if (loose) skids.mark(key + i, x, y, z, pose.h, onGround && v > 3 ? 0.22 : 0, p.tw, [0.2, 0.14, 0.08]);
     else skids.mark(key + i, x, y, z, pose.h, m * 0.62, p.tw);
     if (!rear || !onGround) continue;

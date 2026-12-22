@@ -58,11 +58,11 @@ export function roadMaterial(kind, layer = 0) {
   return new THREE.MeshLambertMaterial({ map: roadTexture(kind), vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1 - layer, polygonOffsetUnits: -1 - layer * 2 });
 }
 
-export function sea(size, y = 0, color = '#2b7f9c') {
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color, roughness: 0.16, metalness: 0.1 }));
-  m.position.y = y;
-  m.material.onBeforeCompile = (s) => {
-    s.uniforms.uT = m.material.userData.uT = { value: 0 };
+/** Rippling water. Set material.userData.uT.value to the time. */
+export function waterMaterial(color = '#2b7f9c') {
+  const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.16, metalness: 0.1 }), uT = (mat.userData.uT = { value: 0 });
+  mat.onBeforeCompile = (s) => {
+    s.uniforms.uT = uT;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = (modelMatrix * vec4(position, 1.0)).xyz;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; uniform float uT;')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -71,6 +71,12 @@ export function sea(size, y = 0, color = '#2b7f9c') {
         float b = sin(q.y * 0.25 - uT * 0.9 + sin(q.x * 0.17)) + sin(q.y * 0.61 + q.x * 0.35 - uT * 1.9) * 0.6;
         normal = normalize(normal + (viewMatrix * vec4(a, 0.0, b, 0.0)).xyz * 0.085 * fd);`);
   };
+  return mat;
+}
+
+export function sea(size, y = 0, mat = waterMaterial()) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size).rotateX(-Math.PI / 2), mat);
+  m.position.y = y;
   return m;
 }
 

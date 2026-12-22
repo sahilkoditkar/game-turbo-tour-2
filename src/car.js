@@ -14,6 +14,7 @@ export const SURFACE = {
   dirt: { grip: 0.78, speed: 0.88, loose: 0.3, dust: 1 },
   grass: { grip: 0.6, speed: 0.5, loose: 0.35, dust: 0.5, rumble: 0.5 },
   sand: { grip: 0.58, speed: 0.44, loose: 0.4, dust: 1, rumble: 0.4 },
+  water: { grip: 0.62, speed: 0.24, loose: 0.2, dust: 0, rumble: 0.5 },
   snow: { grip: 0.48, speed: 0.5, loose: 0.5, dust: 0.8, rumble: 0.3 },
 };
 

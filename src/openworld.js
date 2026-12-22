@@ -170,7 +170,7 @@ export class WorldMode {
     const g = save.d.guide, touch = this.app.touchy;
     if (g === 0) {
       this.setRoute(W.HQ);
-      this.hud.banner('Welcome to Solano', 'Follow the arrows to Festival HQ', 4200, 'title');
+      this.hud.banner('Welcome to Sahya', 'Follow the arrows to Festival HQ', 4200, 'title');
       this.tip = touch ? 'Your car speeds up by itself. Steer on the left, brake and drift on the right.' : 'Drive with WASD or the arrow keys. Space is the handbrake.';
     } else if (g === 1) {
       this.setRoute(W.placeById['ev-meadow']);
@@ -249,7 +249,7 @@ export class WorldMode {
       car.step(STEP, world);
     }
     if (nr?.road && nr.edge < -0.5 && car.speed > 3) this.safe = { road: nr.road, s: nr.s, h: car.h };
-    if (car.y < -1.1) { audio.burst(0.6, 900, { vol: 0.5, to: 200 }); this.reset(); hud.toast('Pulled out of the water'); this.app.fade(); }
+    if (world.drowned(car)) { audio.burst(0.6, 900, { vol: 0.5, to: 200 }); this.reset(); hud.toast('Pulled out of the water'); this.app.fade(); }
 
     for (const h of this.traffic.update(dt, car)) {
       const p = clamp(h.power, 0, 1);

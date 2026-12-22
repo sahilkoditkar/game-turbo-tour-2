@@ -140,7 +140,7 @@ export class UI {
     const row = (k, v) => `<tr><td>${k.split(' ').map((x) => `<kbd>${x.replace('_', ' ')}</kbd>`).join('')}</td><td>${v}</td></tr>`;
     this.push({ cls: 'panel', html: () => `${this.head('How to play')}<div class="scroll body cols"><section><h3>Keyboard</h3><table>${row('W A S D', 'Drive (or the arrow keys)')}${row('Space', 'Handbrake: hold it into a corner to drift')}${row('Enter', 'Enter an event or garage')}${row('M', 'Map')}${row('C', 'Change camera')}${row('B', 'Look back')}${row('R', 'Back on the road')}${row('Esc', 'Pause')}</table></section>
       <section><h3>Gamepad</h3><table>${row('RT LT', 'Accelerate, brake')}${row('A', 'Handbrake')}${row('X', 'Enter an event or garage')}${row('Y', 'Camera')}${row('LB', 'Look back')}${row('Back', 'Map')}</table><h3>Split screen</h3><p>Player 1 drives with WASD and Space. Player 2 uses the arrow keys and right Shift. One gamepad goes to player 2; with two, each player gets one.</p></section>
-      <section><h3>Phone</h3><p>Pick one of four steering layouts in Settings: slide, wheel, tilt or buttons. The car accelerates by itself unless you turn that off.</p><h3>Drifting</h3><p>Tap the handbrake as you turn in, then steer into the slide and stay on the gas. Let go to straighten up.</p></section></div>` });
+      <section><h3>Phone</h3><p>Pick one of four steering layouts in Settings: slide, wheel, tilt or buttons. The car accelerates by itself unless you turn that off.</p><h3>Drifting</h3><p>Tap the handbrake as you turn in, then steer into the slide and stay on the gas. Let go to straighten up.</p><h3>The map</h3><p>Sahya is Pune district at 1:32: its outline, its rivers and its city. Outline: DataMeet India community (CC BY 2.5 IN, city wards MIT). Rivers and lakes: © OpenStreetMap contributors (ODbL).</p></section></div>` });
   }
 
   // --- quick race, split screen, time trial --------------------------------------------------------
@@ -206,7 +206,7 @@ export class UI {
     show();
     const body = () => {
       const c = CAR[cur], own = save.d.cars[cur], upg = own?.upg || noUpgrades();
-      if (tab === 'Cars') return `<h3>${c.name}</h3><p>${c.blurb}</p>${this.stats(cur, upg)}<p class="dim">You own ${Object.keys(save.d.cars).length} of ${CARS.length} cars. Buy more at Solano Motors.</p>${this.b('use', cur === save.d.current ? 'Driving this one' : 'Drive this one', { hot: true, off: cur === save.d.current })}`;
+      if (tab === 'Cars') return `<h3>${c.name}</h3><p>${c.blurb}</p>${this.stats(cur, upg)}<p class="dim">You own ${Object.keys(save.d.cars).length} of ${CARS.length} cars. Buy more at Peacock Motors.</p>${this.b('use', cur === save.d.current ? 'Driving this one' : 'Drive this one', { hot: true, off: cur === save.d.current })}`;
       if (tab === 'Buy') {
         const now = save.d.cars[save.d.current].upg, diff = rating(cur, upg) - rating(save.d.current, now);
         return `<h3>${c.name}</h3><p>${c.blurb}</p>${this.stats(cur, upg)}<p class="dim">Class ${c.cls} · ${topSpeed(c.top / 3.6)} ${speedUnit()}${own ? '' : diff > 0 ? ' · Faster than your current car' : ' · Slower than your current car'}</p>${own ? this.b('use', cur === save.d.current ? 'Driving this one' : 'Drive this one', { hot: true, off: cur === save.d.current }) : this.b('buy', save.d.credits < c.price ? `${fmtInt(c.price - save.d.credits)} cr short` : `Buy for ${fmtInt(c.price)} cr`, { hot: true, off: save.d.credits < c.price })}`;

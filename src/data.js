@@ -73,7 +73,7 @@ export function rating(id, upg) {
 }
 
 export const REGIONS = {
-  city: { name: 'Port Solano', color: '#8d97a8' },
+  city: { name: 'Punawadi', color: '#8d97a8' },
   meadow: { name: 'Green Vale', color: '#8fbf5a' },
   forest: { name: 'Pinewood', color: '#3f7a48' },
   desert: { name: 'Red Mesa', color: '#dd9a55' },
@@ -99,38 +99,38 @@ export const prizeFor = (purse, pos) => Math.round((purse * ([1, 0.65, 0.45, 0.3
 
 /** The 20 race events of the open world. `pos` is where on the island to put the marker (snapped to a road). */
 export const EVENTS = [
-  { id: 'meadow', track: 'meadow', laps: 2, field: 6, purse: 1500, near: [150, 520] },
-  { id: 'harbour', track: 'harbour', laps: 3, field: 6, purse: 1700, near: [2060, 520] },
-  { id: 'palmbay', track: 'palmbay', laps: 2, field: 7, purse: 1900, near: [-1450, 2020] },
-  { id: 'pinewood', track: 'pinewood', laps: 2, field: 7, purse: 2100, near: [-1650, 120] },
-  { id: 'laguna', track: 'laguna', laps: 2, field: 7, purse: 2400, near: [650, 1980] },
-  { id: 'styria', track: 'styria', laps: 2, field: 8, purse: 2600, near: [-760, -960] },
-  { id: 'redmesa', track: 'redmesa', laps: 2, field: 8, purse: 2800, near: [1350, 1480] },
-  { id: 'monte', track: 'monte', laps: 2, field: 8, purse: 3000, near: [2520, -160] },
-  { id: 'saopaulo', track: 'saopaulo', laps: 2, field: 8, purse: 3200, near: [-560, 1420] },
-  { id: 'glacier', track: 'glacier', laps: 2, field: 8, purse: 3400, near: [420, -1720] },
-  { id: 'canyon', track: 'canyon', laps: 2, field: 8, purse: 3600, near: [250, 2280] },
-  { id: 'neon', track: 'neon', laps: 3, field: 8, purse: 3800, near: [1140, -90] },
-  { id: 'monza', track: 'monza', laps: 2, field: 10, purse: 4200, near: [-420, -260] },
-  { id: 'airfield', track: 'airfield', laps: 2, field: 10, purse: 4500, near: [560, 900] },
-  { id: 'sakhir', track: 'sakhir', laps: 2, field: 10, purse: 4800, near: [1950, 1700] },
-  { id: 'ardennes', track: 'ardennes', laps: 2, field: 10, purse: 5200, near: [-2250, -900] },
-  { id: 'st-coast', track: 'st-coast', laps: 1, field: 8, purse: 2600, near: [-2300, 900] },
-  { id: 'st-timber', track: 'st-timber', laps: 1, field: 8, purse: 3200, near: [-1950, -480] },
-  { id: 'st-summit', track: 'st-summit', laps: 1, field: 8, purse: 3900, near: [-520, -1900] },
-  { id: 'st-desert', track: 'st-desert', laps: 1, field: 8, purse: 4600, near: [1100, 2150] },
+  { id: 'meadow', track: 'meadow', laps: 2, field: 6, purse: 1500, near: [-330, 300] },
+  { id: 'harbour', track: 'harbour', laps: 3, field: 6, purse: 1700, near: [-1500, -190] },
+  { id: 'palmbay', track: 'palmbay', laps: 2, field: 7, purse: 1900, near: [-500, 1650] },
+  { id: 'pinewood', track: 'pinewood', laps: 2, field: 7, purse: 2100, near: [-2100, 430] },
+  { id: 'laguna', track: 'laguna', laps: 2, field: 7, purse: 2400, near: [1050, 1560] },
+  { id: 'styria', track: 'styria', laps: 2, field: 8, purse: 2600, near: [-1010, -1180] },
+  { id: 'redmesa', track: 'redmesa', laps: 2, field: 8, purse: 2800, near: [1450, 1180] },
+  { id: 'monte', track: 'monte', laps: 2, field: 8, purse: 3000, near: [560, 560] },
+  { id: 'saopaulo', track: 'saopaulo', laps: 2, field: 8, purse: 3200, near: [-600, 1150] },
+  { id: 'glacier', track: 'glacier', laps: 2, field: 8, purse: 3400, near: [-1000, -2120] },
+  { id: 'canyon', track: 'canyon', laps: 2, field: 8, purse: 3600, near: [2300, 1720] },
+  { id: 'neon', track: 'neon', laps: 3, field: 8, purse: 3800, near: [-1230, 480] },
+  { id: 'monza', track: 'monza', laps: 2, field: 10, purse: 4200, near: [-120, -380] },
+  { id: 'airfield', track: 'airfield', laps: 2, field: 10, purse: 4500, near: [-520, -330] },
+  { id: 'sakhir', track: 'sakhir', laps: 2, field: 10, purse: 4800, near: [1500, 2000] },
+  { id: 'ardennes', track: 'ardennes', laps: 2, field: 10, purse: 5200, near: [-2430, 650] },
+  { id: 'st-coast', track: 'st-coast', laps: 1, field: 8, purse: 2600, near: [300, -820] },
+  { id: 'st-timber', track: 'st-timber', laps: 1, field: 8, purse: 3200, near: [-1960, -760] },
+  { id: 'st-summit', track: 'st-summit', laps: 1, field: 8, purse: 3900, near: [-1420, -1690] },
+  { id: 'st-desert', track: 'st-desert', laps: 1, field: 8, purse: 4600, near: [800, 1650] },
 ];
 export const EVENT = Object.fromEntries(EVENTS.map((e) => [e.id, e]));
 
 export const CHAMP_POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
 export const CHAMPS = [
-  { id: 'rookie', name: 'Rookie Cup', level: 1, need: null, bonus: 6000, field: 6, skill: 0.82, near: [420, -120],
+  { id: 'rookie', name: 'Rookie Cup', level: 1, need: null, bonus: 6000, field: 6, skill: 0.82, near: [-620, 570],
     races: [['meadow', 2], ['harbour', 2], ['palmbay', 2]], blurb: 'Three short races for everyday cars.' },
-  { id: 'pro', name: 'Pro Series', level: 5, need: 'rookie', bonus: 12000, field: 8, skill: 0.88, near: [1900, 60],
+  { id: 'pro', name: 'Pro Series', level: 5, need: 'rookie', bonus: 12000, field: 8, skill: 0.88, near: [330, 620],
     races: [['pinewood', 2], ['laguna', 2], ['redmesa', 2], ['styria', 2]], blurb: 'Four proper circuits and a fuller grid.' },
-  { id: 'gp', name: 'Grand Prix', level: 8, need: 'pro', bonus: 22000, field: 10, skill: 0.94, near: [-1150, 1050],
+  { id: 'gp', name: 'Grand Prix', level: 8, need: 'pro', bonus: 22000, field: 10, skill: 0.94, near: [-1350, 1200],
     races: [['airfield', 2], ['monte', 2], ['monza', 2], ['saopaulo', 2], ['ardennes', 2]], blurb: 'Five classic layouts against ten quick drivers.' },
-  { id: 'legends', name: 'Legends Endurance', level: 12, need: 'gp', bonus: 40000, field: 12, skill: 0.985, near: [900, -1450],
+  { id: 'legends', name: 'Legends Endurance', level: 12, need: 'gp', bonus: 40000, field: 12, skill: 0.985, near: [-800, -1620],
     races: [['sakhir', 4], ['glacier', 4], ['ardennes', 4], ['st-desert', 1]], blurb: 'Long races, a full grid and no weak opponents.' },
 ];
 export const CHAMP_NEED_PLACE = 3;

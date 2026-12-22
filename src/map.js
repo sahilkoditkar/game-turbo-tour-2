@@ -1,7 +1,7 @@
 // Full-screen map: pan, zoom, pick a place, set a route, fast travel.
 import * as W from './worlddef.js';
 import { MARK, drawIcon } from './world.js';
-import { strokeRoads, showKmh, starRow } from './hud.js';
+import { strokeRoads, strokeWater, showKmh, starRow } from './hud.js';
 import { typeName } from './openworld.js';
 import { save } from './save.js';
 import { EVENT, CHAMPS, REGIONS } from './data.js';
@@ -36,10 +36,10 @@ export class MapScreen {
     el.className = 'screen map';
     const d = save.d, ev = Object.keys(d.events).length;
     el.innerHTML = `<canvas></canvas>
-      <div class="map-top"><button class="btn icon tap" data-a="close" aria-label="Close map">✕</button><h2>Solano</h2>
+      <div class="map-top"><button class="btn icon tap" data-a="close" aria-label="Close map">✕</button><h2>Sahya</h2>
       <p><b>${ev}</b>/20 events <b>${save.starCount}</b>/63 stars <b>${d.boards.length}</b>/40 boards <b>${d.discovered.length}</b>/${W.places.length} places</p></div>
       <div class="map-zoom"><button class="btn icon tap" data-a="in" aria-label="Zoom in">+</button><button class="btn icon tap" data-a="out" aria-label="Zoom out">−</button><button class="btn icon tap" data-a="me" aria-label="Centre on my car">◎</button></div>
-      <div class="map-card" hidden></div><p class="map-hint">${app.touchy ? 'Drag to move, pinch to zoom, tap a place or road' : 'Drag or use the arrow keys, scroll to zoom, click a place or road'}</p>`;
+      <div class="map-card" hidden></div><p class="map-hint">${app.touchy ? 'Drag to move, pinch to zoom, tap a place or road' : 'Drag or use the arrow keys, scroll to zoom, click a place or road'}</p><p class="map-credit">Outline: DataMeet · Rivers © OpenStreetMap contributors</p>`;
     app.ui.root.append(el);
     this.c = el.querySelector('canvas'); this.g = this.c.getContext('2d');
     this.card = el.querySelector('.map-card');
@@ -150,6 +150,8 @@ export class MapScreen {
     g.translate(this.w / 2 - this.x * s, this.h / 2 - this.z * s); g.scale(s, s);
     g.lineCap = g.lineJoin = 'round';
     const min = (r, px) => Math.max(r, px / s);
+
+    strokeWater(g, '#4aa7bd', 2 / s);
     strokeRoads(g, (r) => min(r.path.width + 8, { highway: 6, coast: 5, lane: 4, street: 3, dirt: 3 }[r.kind]), () => 'rgba(23,25,31,.75)');
     strokeRoads(g, (r) => min(r.path.width, { highway: 4, coast: 3, lane: 2.2, street: 1.5, dirt: 1.4 }[r.kind]), (r) => ({ highway: '#ffc83d', coast: '#fff4e0', dirt: '#c9a06a' })[r.kind] || '#fff4e0');
     if (m.guide) {
@@ -158,6 +160,15 @@ export class MapScreen {
       g.lineWidth = min(12, 6); g.strokeStyle = '#ff4b2b'; g.stroke();
     }
     g.restore();
+    if (s > 0.16) {
+      g.font = 'italic 600 13px "Avenir Next Condensed", "Arial Narrow", sans-serif'; g.textAlign = 'center'; g.lineWidth = 3;
+      for (const v of W.rivers) for (const f of v.path.length > 2000 ? [0.3, 0.7] : [0.5]) {
+        const i = Math.floor(v.path.n * f), x = X(v.path.X[i]), y = Z(v.path.Z[i]);
+        let a = Math.atan2(v.path.TZ[i], v.path.TX[i]);
+        if (Math.abs(a) > Math.PI / 2) a += Math.PI;
+        g.save(); g.translate(x, y); g.rotate(a); g.strokeStyle = 'rgba(12,60,78,.85)'; const name = v.name === 'Mula-Mutha' && f < 0.5 ? 'Mula' : v.name; g.strokeText(name, 0, -7); g.fillStyle = '#e4f6fb'; g.fillText(name, 0, -7); g.restore();
+      }
+    }
     const r = clamp(9 + s * 16, 9, 17);
     for (const p of W.places) {
       const x = X(p.x), y = Z(p.z), known = save.isDiscovered(p.id), big = p === this.sel ? 1.45 : 1;
