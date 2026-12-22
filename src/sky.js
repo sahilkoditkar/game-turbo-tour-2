@@ -116,7 +116,8 @@ export class Sky {
       this.sun.shadow.bias = -0.0006;
       this.sun.shadow.normalBias = 0.06;
     }
-    engine.renderer.toneMappingExposure = p.exposure;
+    this.engine = engine;
+    this.apply();
     this._r = new THREE.Vector3(); this._u = new THREE.Vector3(); this._f = new THREE.Vector3();
   }
 
@@ -133,6 +134,9 @@ export class Sky {
     s.target.updateMatrixWorld();
     s.updateMatrixWorld();
   }
+
+  /** Call when this scene becomes the one on screen. */
+  apply() { this.engine.renderer.toneMappingExposure = this.preset.exposure; }
 
   update(t) { this.mat.uniforms.time.value = t; }
 }
