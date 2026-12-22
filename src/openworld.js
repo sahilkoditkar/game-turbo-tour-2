@@ -63,7 +63,11 @@ class RouteLine {
 }
 
 export class WorldMode {
-  constructor(app) { this.app = app; this.kind = 'world'; }
+  constructor(app) {
+    this.app = app; this.kind = 'world';
+    // With automatic acceleration, a touch on the controls sets off again after stopping in a ring.
+    document.addEventListener('pointerdown', (e) => { if (!e.target.closest?.('button')) this.parked = false; });
+  }
 
   *load() {
     const { app } = this;
@@ -140,6 +144,7 @@ export class WorldMode {
     this.view.rig.snap();
     this.ch.prev = null;
     this.promptId = null;
+    this.parked = true;
     this.off = save.on((e) => this._progress(e));
     this._guide();
   }
@@ -182,6 +187,7 @@ export class WorldMode {
   /** target: a place, or {x, z, name} for a pin dropped on the map. */
   setRoute(target) {
     this.guide = null; this.goal = target;
+    if (target) this.lastGoal = target;
     if (!target) return false;
     return this._route();
   }
@@ -236,6 +242,7 @@ export class WorldMode {
     this.t += dt;
     const nr = car.road, along = nr?.road ? (Math.cos(wrapAngle(car.h - nr.road.path.at(nr.s, (this.o ||= {})).h)) >= 0 ? 1 : -1) : 1;
     view.control(nr?.road && nr.edge < 3 ? nr.road.path : null, nr?.s, along);
+    if (this.parked && this.app.touch.active && save.settings.autoGas && !this.app.input.keys.size) { car.input.throttle = 0; car.input.brake = car.vf > 0.6 ? 0.85 : 0; }
     this.acc += Math.min(dt, 0.1);
     while (this.acc >= STEP) {
       this.acc -= STEP;
@@ -287,6 +294,7 @@ export class WorldMode {
       }
       if (p.r && d < p.r + 3.5 && d < bd) { bd = d; here = p; }
     }
+    if (here && here !== this.here && bd < here.r + 1 && (car.speed < 26 || here === this.lastGoal)) this.parked = true;
     this.here = here;
     hud.prompt(here ? this._promptHtml(here) : null, () => here && this.enter(here));
     const reg = W.regionAt(car.x, car.z);
@@ -345,7 +353,7 @@ export class WorldMode {
     const show = (p, v) => (p.unit === 'points' ? fmtInt(v) : showKmh(v));
     for (const e of ch.update(dt, car)) {
       const p = e.place;
-      if (e.type === 'start') { audio.ui('ok'); this.tip = null; hud.banner(p.name, p.type === 'drift' ? 'Hold a slide to score' : 'Keep your average up', 1500, 'title'); continue; }
+      if (e.type === 'start') { audio.ui('ok'); this.tip = null; continue; }
       if (e.type === 'cancel') { hud.taskHtml(null); hud.toast(`${p.name} abandoned`); continue; }
       hud.taskHtml(null);
       const best = save.d.best[p.id] || 0, fresh = save.setStars(p.id, e.stars, e.value), next = p.targets[e.stars];
@@ -356,7 +364,7 @@ export class WorldMode {
     const a = ch.active;
     if (a && hud.frame % 4 === 0) {
       const p = a.place, st = starsFor(p.targets, a.value), rate = p.type === 'drift' ? driftRate(car) : 0;
-      hud.taskHtml(`<div class="ch ${rate ? 'hot' : ''}"><span>${p.name}</span><b>${show(p, a.value)}</b>${starRow(st)}<span class="bar"><i style="width:${Math.round((a.done || 0) * 100)}%"></i></span></div>`);
+      hud.taskHtml(`<div class="ch ${rate ? 'hot' : ''}"><span>${a.t < 2.5 ? (p.type === 'drift' ? 'Hold a slide to score' : 'Keep your average up') : p.name}</span><b>${show(p, a.value)}</b>${starRow(st)}<span class="bar"><i style="width:${Math.round((a.done || 0) * 100)}%"></i></span></div>`);
     }
   }
 

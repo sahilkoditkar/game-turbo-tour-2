@@ -38,7 +38,7 @@ class App {
     this.isPaused = false; this.showRoom = true; this.busy = false;
     this.frameDt = 0; this.t = 0; this.last = performance.now();
     this.thumbs = new Map();
-    document.body.classList.toggle('touch', this.touchy);
+    document.body.classList.toggle('is-touch', this.touchy);
 
     this.input.on((name, player) => this._action(name, player));
     addEventListener('resize', () => this._resize());
