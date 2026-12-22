@@ -85,8 +85,8 @@ export class Driver {
   setPace(gapNow, progress) {
     if (!this.dynamic || gapNow == null) { this.pace = 1; return; }
     // The lead a rival defends melts away towards the end, so a clean drive is always rewarded.
-    const target = this.gap > 0 ? this.gap * (1 - 1.1 * clamp01(progress)) : this.gap;
-    this.pace = clamp(1 - (gapNow - target) * 0.045, 0.78, 1.075);
+    const target = this.gap > 0 ? this.gap * (1 - 1.15 * clamp01(progress)) : this.gap;
+    this.pace = clamp(1 - (gapNow - target) * 0.045, 0.68, 1.075);
   }
 
   update(dt, others) {

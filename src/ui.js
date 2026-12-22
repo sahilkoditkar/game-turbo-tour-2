@@ -180,7 +180,7 @@ export class UI {
     return `<div class="stats">${names.map((n, i) => `<label>${n}</label><div class="bar"><i style="width:${clamp(a[i] * 100, 4, 100)}%"></i>${b && b[i] > a[i] + 0.002 ? `<u style="left:${a[i] * 100}%;width:${(b[i] - a[i]) * 100}%"></u>` : ''}</div>`).join('')}</div>`;
   }
   strip(ids, cur, tag) {
-    return `<div class="strip scroll">${ids.map((id) => `<button class="ccard ${id === cur ? 'on' : ''}" data-a="car" data-v="${id}"><img alt="" src="${this.app.thumb(id, save.d.cars[id]?.color || CAR[id].color)}"><b>${CAR[id].name}</b><i>${tag(CAR[id])}</i></button>`).join('')}</div>`;
+    return `<div class="strip"><div class="scroll">${ids.map((id) => `<button class="ccard ${id === cur ? 'on' : ''}" data-a="car" data-v="${id}"><img alt="" src="${this.app.thumb(id, save.d.cars[id]?.color || CAR[id].color)}"><b>${CAR[id].name}</b><i>${tag(CAR[id])}</i></button>`).join('')}</div></div>`;
   }
   _strip(el) { el.querySelector('.ccard.on')?.scrollIntoView({ block: 'nearest', inline: 'center' }); }
 

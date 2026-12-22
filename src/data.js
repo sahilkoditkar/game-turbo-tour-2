@@ -82,10 +82,10 @@ export const REGIONS = {
 };
 
 export const DIFFICULTY = {
-  easy: { name: 'Easy', skill: 0.84 },
-  medium: { name: 'Medium', skill: 0.91 },
-  hard: { name: 'Hard', skill: 0.965 },
-  legend: { name: 'Legend', skill: 1.02 },
+  easy: { name: 'Easy', skill: 0.77 },
+  medium: { name: 'Medium', skill: 0.86 },
+  hard: { name: 'Hard', skill: 0.935 },
+  legend: { name: 'Legend', skill: 1.0 },
   dynamic: { name: 'Dynamic', skill: 0.95, dynamic: true },
 };
 
@@ -124,13 +124,13 @@ export const EVENT = Object.fromEntries(EVENTS.map((e) => [e.id, e]));
 
 export const CHAMP_POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
 export const CHAMPS = [
-  { id: 'rookie', name: 'Rookie Cup', level: 1, need: null, bonus: 6000, field: 6, skill: 0.88, near: [420, -120],
+  { id: 'rookie', name: 'Rookie Cup', level: 1, need: null, bonus: 6000, field: 6, skill: 0.82, near: [420, -120],
     races: [['meadow', 2], ['harbour', 2], ['palmbay', 2]], blurb: 'Three short races for everyday cars.' },
-  { id: 'pro', name: 'Pro Series', level: 5, need: 'rookie', bonus: 12000, field: 8, skill: 0.93, near: [1900, 60],
+  { id: 'pro', name: 'Pro Series', level: 5, need: 'rookie', bonus: 12000, field: 8, skill: 0.88, near: [1900, 60],
     races: [['pinewood', 2], ['laguna', 2], ['redmesa', 2], ['styria', 2]], blurb: 'Four proper circuits and a fuller grid.' },
-  { id: 'gp', name: 'Grand Prix', level: 8, need: 'pro', bonus: 22000, field: 10, skill: 0.97, near: [-1150, 1050],
+  { id: 'gp', name: 'Grand Prix', level: 8, need: 'pro', bonus: 22000, field: 10, skill: 0.94, near: [-1150, 1050],
     races: [['airfield', 2], ['monte', 2], ['monza', 2], ['saopaulo', 2], ['ardennes', 2]], blurb: 'Five classic layouts against ten quick drivers.' },
-  { id: 'legends', name: 'Legends Endurance', level: 12, need: 'gp', bonus: 40000, field: 12, skill: 1.0, near: [900, -1450],
+  { id: 'legends', name: 'Legends Endurance', level: 12, need: 'gp', bonus: 40000, field: 12, skill: 0.985, near: [900, -1450],
     races: [['sakhir', 4], ['glacier', 4], ['ardennes', 4], ['st-desert', 1]], blurb: 'Long races, a full grid and no weak opponents.' },
 ];
 export const CHAMP_NEED_PLACE = 3;

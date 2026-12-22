@@ -136,7 +136,7 @@ class App {
       this.ts.children.filter((c) => c.isMesh).forEach((c) => this.ts.remove(c));
       this.ts.fog = null;
       this.ts.background = new THREE.Color('#e9dcbd');
-      this.tc = new THREE.PerspectiveCamera(22, 2, 0.1, 60);
+      this.tc = new THREE.PerspectiveCamera(12.5, 2, 0.1, 60);
       this.tc.position.set(7.6, 2.7, 9.4); this.tc.lookAt(0, 0.55, 0);
     }
     const m = new CarModel(CAR[id], color, { lo: true }), r = this.engine.renderer, e = this.engine, c = document.createElement('canvas'), w = 240, h = 120, exp = r.toneMappingExposure;

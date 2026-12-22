@@ -247,15 +247,33 @@ export class Buildings {
   }
 }
 
-/** Fills a rectangle of ground with a block of buildings. */
-export function fillBlock(blds, R, cx, cz, y, w, d, hLo, hHi) {
-  const nx = w > 70 ? R.int(2, 3) : w > 40 ? 2 : 1, nz = d > 70 ? R.int(2, 3) : d > 40 ? 2 : 1;
-  for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
-    const lw = w / nx, ld = d / nz;
-    if (nx > 2 && nz > 2 && i === 1 && j === 1) continue; // courtyard
-    const h = R.range(hLo, hHi) * (R() < 0.12 ? 1.6 : 1);
-    blds.add(cx - w / 2 + (i + 0.5) * lw, y, cz - d / 2 + (j + 0.5) * ld, lw - R.range(2, 6), ld - R.range(2, 6), Math.max(8, h), 0, R.int(0, FACADE_COUNT - 1), R);
+/**
+ * Fills a four-sided plot with buildings that follow its edges. Plots are split unevenly and some
+ * are left as small green yards, so no two blocks look alike.
+ */
+export function fillQuad(blds, R, q, y, hLo, hHi, empty, yard) {
+  const len = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]), at = (u, v) => [0, 1].map((c) => (q[0][c] * (1 - u) + q[1][c] * u) * (1 - v) + (q[3][c] * (1 - u) + q[2][c] * u) * v);
+  const w = (len(q[0], q[1]) + len(q[3], q[2])) / 2, d = (len(q[0], q[3]) + len(q[1], q[2])) / 2;
+  const cuts = (l) => {
+    const n = Math.max(1, Math.round(l / R.range(27, 46))), c = [0];
+    for (let i = 1; i < n; i++) c.push((i + R.range(-0.24, 0.24)) / n);
+    return [...c, 1];
+  };
+  const rows = cuts(d), style = R.int(0, FACADE_COUNT - 1);
+  for (let j = 0; j + 1 < rows.length; j++) {
+    const cols = cuts(w);
+    for (let i = 0; i + 1 < cols.length; i++) {
+      const a = at(cols[i], rows[j]), b = at(cols[i + 1], rows[j]), c = at(cols[i + 1], rows[j + 1]), e = at(cols[i], rows[j + 1]);
+      const x = (a[0] + b[0] + c[0] + e[0]) / 4, z = (a[1] + b[1] + c[1] + e[1]) / 4;
+      const bw = Math.min(len(a, b), len(e, c)), bd = Math.min(len(a, e), len(b, c));
+      const inner = i > 0 && j > 0 && i + 2 < cols.length && j + 2 < rows.length;
+      if (R() < (inner ? 0.6 : empty) || bw < 11 || bd < 11) { yard(x, z, Math.min(bw, bd) * 0.32); continue; }
+      const rot = -Math.atan2(b[1] - a[1] + c[1] - e[1], b[0] - a[0] + c[0] - e[0]);
+      const h = lerpH(R(), hLo, hHi) * (R() < 0.1 ? 1.55 : 1), slim = h > 45 ? 0.82 : 1;
+      blds.add(x, y, z, (bw - R.range(2, 5.5)) * slim, (bd - R.range(2, 5.5)) * slim, Math.max(7, h), rot, R() < 0.45 ? style : R.int(0, FACADE_COUNT - 1), R);
+    }
   }
 }
+const lerpH = (t, a, b) => a + (b - a) * t * t * (3 - 2 * t);
 
 export const seeded = rng;

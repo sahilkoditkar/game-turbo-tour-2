@@ -242,7 +242,7 @@ export class WorldMode {
       car.step(STEP, world);
     }
     if (nr?.road && nr.edge < -0.5 && car.speed > 3) this.safe = { road: nr.road, s: nr.s, h: car.h };
-    if (car.y < -1.1 && W.inland(car.x, car.z) < 60) { audio.burst(0.6, 900, { vol: 0.5, to: 200 }); this.reset(); hud.toast('Pulled out of the sea'); this.app.fade(); }
+    if (car.y < -1.1) { audio.burst(0.6, 900, { vol: 0.5, to: 200 }); this.reset(); hud.toast('Pulled out of the water'); this.app.fade(); }
 
     for (const h of this.traffic.update(dt, car)) {
       const p = clamp(h.power, 0, 1);

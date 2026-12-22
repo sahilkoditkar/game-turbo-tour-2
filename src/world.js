@@ -3,18 +3,19 @@ import * as THREE from 'three';
 import * as W from './worlddef.js';
 import { Terrain, ribbon, roadCols } from './terrain.js';
 import { Sky } from './sky.js';
-import { Scatter, Buildings, fillBlock, vertexMat, SOLID, SOFT, BOXES } from './scenery.js';
+import { Scatter, Buildings, fillQuad, vertexMat, SOLID, SOFT, BOXES } from './scenery.js';
 import { Builder, rgb } from './geo.js';
 import { LOOK, regionDetail, regionColor, pickProp, roadMaterial, sea } from './trackscene.js';
 import { VERGE } from './trackenv.js';
 import { hitCircle, hitBox, bounceOff } from './crash.js';
 import { brandTexture, labelTexture, beamTexture } from './textures.js';
+import { blocks, inset, inQuad, downtown } from './citydef.js';
 import { rng, fbm, lerp, smoothstep, clamp } from './util.js';
 import { bakedCar, bakedMaterial } from './carmodel.js';
 import { CAR } from './data.js';
 
 const OFF = { city: 'asphalt', meadow: 'grass', forest: 'grass', desert: 'sand', alpine: 'snow', coast: 'sand' };
-const inCity = (x, z, m = 0) => x > W.CITY.x0 - m && x < W.CITY.x1 + m && z > W.CITY.z0 - m && z < W.CITY.z1 + m;
+const inCity = (x, z, m = 0) => W.cityDist(x, z) < m;
 
 export const MARK = { race: '#ff4b2b', stage: '#ff8a1f', champ: '#ffc83d', garage: '#19c2b0', trap: '#4aa3ff', drift: '#c36bff', avg: '#4aa3ff' };
 
@@ -117,26 +118,32 @@ export class World {
     }
   }
 
+  /** A flat slab with a kerb, for a four-sided piece of ground. */
+  _slab(q, y, h, top, side) {
+    const b = this.solid.at(0, 0, 0), P = (k, yy) => [q[k][0], yy, q[k][1]];
+    b.quad(P(3, y + h), P(2, y + h), P(1, y + h), P(0, y + h), top);
+    for (let k = 0; k < 4; k++) { const n = (k + 1) % 4; b.quad(P(n, y - 1), P(k, y - 1), P(k, y + h), P(n, y + h), side); }
+  }
+
   _city() {
-    const { CITY } = W, R = rng(99), bl = new Buildings(), g = CITY.gap, hw = W.WIDTH.street / 2;
-    this.trees = [];
-    const nx = Math.round((CITY.x1 - CITY.x0) / g), nz = Math.round((CITY.z1 - CITY.z0) / g);
-    const parks = ['1,4', '4,1', '5,4'];
+    const R = rng(99), bl = new Buildings();
     this.parks = [];
-    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
-      const cx = CITY.x0 + (i + 0.5) * g, cz = CITY.z0 + (j + 0.5) * g, w = g - hw * 2, y = W.base(cx, cz) - 0.02;
-      const park = parks.includes(`${i},${j}`);
-      this.solid.at(0, 0, 0).box(cx, y - 1, cz, w, 1.16, w, '#b9b7b0', { top: park ? '#7fa04a' : '#b9b7b0' });
-      if (park) {
-        this.parks.push([cx, cz, w]);
-        this.solid.box(cx, y + 0.16, cz, w, 0.02, 5, '#d9cfb4').box(cx, y + 0.16, cz, 5, 0.021, w, '#d9cfb4');
-        this.solid.cyl(cx, y + 0.1, cz, 9, 9, 0.8, 18, '#cfc9ba', { capColor: '#57a5bf' });
-        this.solid.cyl(cx, y + 0.8, cz, 1.4, 0.6, 3.2, 8, '#d9d3c4');
-        this._circle(cx, cz, 9);
+    for (const c of blocks) {
+      const y = W.base(c.x, c.z) - 0.02;
+      this._slab(c.lot, y, 0.16, c.park ? '#7fa04a' : '#b9b7b0', '#b9b7b0');
+      if (c.park) {
+        this.parks.push(c);
+        const q = c.lot, strip = (a, b, d, e) => this._slab([a, b, d, e], y + 0.1, 0.08, '#d9cfb4', '#d9cfb4');
+        strip(inQuad(q, 0, 0.47), inQuad(q, 1, 0.47), inQuad(q, 1, 0.53), inQuad(q, 0, 0.53));
+        strip(inQuad(q, 0.47, 0), inQuad(q, 0.53, 0), inQuad(q, 0.53, 1), inQuad(q, 0.47, 1));
+        this.solid.at(0, 0, 0).cyl(c.x, y + 0.1, c.z, 9, 9, 0.8, 18, '#cfc9ba', { capColor: '#57a5bf' });
+        this.solid.cyl(c.x, y + 0.8, c.z, 1.4, 0.6, 3.2, 8, '#d9d3c4');
+        this._circle(c.x, c.z, 9);
         continue;
       }
-      const d = Math.hypot((cx - 1200) / 380, (cz + 90) / 330), hi = lerp(70, 18, clamp(d, 0, 1));
-      fillBlock(bl, R, cx, cz, y + 0.14, w - 9, w - 9, hi * 0.45, hi);
+      // Towers gather round one point downtown and fall away unevenly from it.
+      const d = Math.hypot(c.x - downtown[0], c.z - downtown[1]) / 400 + 0.22 * fbm(c.x / 210, c.z / 210 + 5, 2), hi = lerp(74, 13, clamp(d, 0, 1) ** 0.8);
+      fillQuad(bl, R, inset(c.lot, c.open.map((o) => (o ? 4.5 : 1))), y + 0.14, hi * 0.4, hi, c.edge ? 0.24 : 0.1, (x, z, r) => this.parks.push({ x, z, yard: r }));
     }
     for (const b of bl.colliders) this.col.add({ box: b, x: b.x, z: b.z }, Math.hypot(b.hx, b.hz) + 3);
     this.scene.add(bl.build());
@@ -383,9 +390,9 @@ export class World {
         add('post', x, z, 1, Math.atan2(p.TX[i], p.TZ[i]), 0);
       }
     }
-    for (const [cx, cz, w] of this.parks) for (let i = 0; i < 26; i++) {
-      const x = cx + R.range(-w / 2 + 5, w / 2 - 5), z = cz + R.range(-w / 2 + 5, w / 2 - 5);
-      if (Math.abs(x - cx) > 5 && Math.abs(z - cz) > 5 && Math.hypot(x - cx, z - cz) > 13) add('leafy', x, z, R.range(0.8, 1.2));
+    for (const c of this.parks) for (let i = 0; i < (c.yard ? 4 : 24); i++) {
+      const [x, z] = c.yard ? [c.x + R.range(-c.yard, c.yard), c.z + R.range(-c.yard, c.yard)] : inQuad(c.lot, R.range(0.06, 0.94), R.range(0.06, 0.94));
+      if (c.yard || Math.hypot(x - c.x, z - c.z) > 13) add(R() < 0.8 ? 'leafy' : 'poplar', x, z, R.range(0.7, 1.2));
     }
     this.scene.add(sc.build());
   }

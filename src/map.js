@@ -148,6 +148,7 @@ export class MapScreen {
     g.drawImage(ground, X(-W.HALF), Z(-W.HALF), W.HALF * 2 * s, W.HALF * 2 * s);
     g.save();
     g.translate(this.w / 2 - this.x * s, this.h / 2 - this.z * s); g.scale(s, s);
+    g.lineCap = g.lineJoin = 'round';
     const min = (r, px) => Math.max(r, px / s);
     strokeRoads(g, (r) => min(r.path.width + 8, { highway: 6, coast: 5, lane: 4, street: 3, dirt: 3 }[r.kind]), () => 'rgba(23,25,31,.75)');
     strokeRoads(g, (r) => min(r.path.width, { highway: 4, coast: 3, lane: 2.2, street: 1.5, dirt: 1.4 }[r.kind]), (r) => ({ highway: '#ffc83d', coast: '#fff4e0', dirt: '#c9a06a' })[r.kind] || '#fff4e0');
