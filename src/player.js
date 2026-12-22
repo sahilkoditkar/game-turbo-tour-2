@@ -65,6 +65,17 @@ export class PlayerView {
     c.steer = i.steer; c.throttle = i.throttle; c.brake = i.brake; c.handbrake = i.handbrake;
     const on = save.settings.assist ?? this.app.touchy;
     if (on && path) brakeAssist(this.car, c, path, s, dir);
+    this._unstick(c);
+  }
+
+  /** With automatic throttle nobody lets go of the gas, so back out of whatever the nose is stuck in. */
+  _unstick(c) {
+    const { car } = this;
+    if (!this.app.touchy || !save.settings.autoGas) return;
+    if (!this.backing && car.blocked > 0.6) this.backing = 95;
+    if (!this.backing) return;
+    this.backing--;
+    c.throttle = 0; c.brake = 1; c.handbrake = false; c.steer = -c.steer;
   }
 
   /** Handles bumps, landings and gear changes since the last frame. */

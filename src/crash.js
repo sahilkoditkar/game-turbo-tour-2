@@ -82,6 +82,7 @@ export function bounceOff(car, nx, nz, depth, { restitution = 0.18, friction = 0
   car.x += nx * depth;
   car.z += nz * depth;
   const vn = car.vx * nx + car.vz * nz;
+  car.touchT = 0.25;
   if (vn >= 0) return 0;
   const speed = Math.hypot(car.vx, car.vz);
   car.vx -= (1 + restitution) * vn * nx;

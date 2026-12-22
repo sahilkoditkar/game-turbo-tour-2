@@ -174,6 +174,17 @@ export class Path {
    * Nearest point on the path. With a hint only its neighbourhood is searched, so sections that
    * run close to each other are never confused.
    */
+  /**
+   * Height of the road as it is drawn: flat pieces between the samples, four across its width. The
+   * smooth surface underneath can differ from this by several centimetres.
+   */
+  surfaceY(i, t, lat) {
+    const { X, Z, TX, TZ, hw, base } = this, j = this.wrapI(i + 1);
+    const u = clamp((lat / hw + 1) * 2, 0, 4), c = Math.min(3, Math.floor(u)), a = (c / 2 - 1) * hw, b = a + hw / 2, f = u - c;
+    const y = (k, l) => base(X[k] + TZ[k] * l, Z[k] - TX[k] * l);
+    return (y(i, a) * (1 - f) + y(i, b) * f) * (1 - t) + (y(j, a) * (1 - f) + y(j, b) * f) * t;
+  }
+
   project(x, z, hint = -1, out = {}) {
     const { X, Z, n } = this;
     let bi = 0, bd = Infinity;

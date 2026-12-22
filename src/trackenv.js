@@ -68,6 +68,14 @@ export class TrackEnv {
 
   wallAt(i, lat) { return this.path.hw + (lat > 0 ? this.runL[i] : this.runR[i]); }
 
+  /** Height of the drawn surface under a wheel. */
+  wheelY(x, z, car) {
+    const path = this.path, p = path.project(x, z, car.hint, this.tmp), a = Math.abs(p.lat) - path.hw;
+    if (a > 0) return this.height(x, z, p.lat);
+    const f = (path.closed ? p.s : Math.min(p.s, path.length - 0.01)) / path.ds, i = Math.floor(f);
+    return path.surfaceY(path.wrapI(i), f - i, p.lat) + 0.02;
+  }
+
   height(x, z, lat) {
     const a = Math.abs(lat) - this.path.hw, base = this.path.base(x, z);
     if (a <= 0 || !this.terrain) return base;

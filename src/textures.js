@@ -254,9 +254,13 @@ export const puff = () => canvasTex('puff', 64, 64, (g, w) => {
 }, { repeat: false });
 
 export const blobShadow = () => canvasTex('blob', 128, 128, (g, w) => {
-  const k = g.createRadialGradient(w / 2, w / 2, w * 0.12, w / 2, w / 2, w / 2);
-  k.addColorStop(0, 'rgba(0,0,0,.72)'); k.addColorStop(0.55, 'rgba(0,0,0,.42)'); k.addColorStop(1, 'rgba(0,0,0,0)');
-  g.fillStyle = k; g.fillRect(0, 0, w, w);
+  // Soft under the body, dark under the sills, darkest where the tyres touch.
+  for (let i = 0; i < 22; i++) { const m = w * (0.02 + i * 0.0085); g.fillStyle = 'rgba(0,0,0,.062)'; g.beginPath(); g.roundRect(m, m, w - 2 * m, w - 2 * m, w * 0.2); g.fill(); }
+  for (const x of [0.22, 0.78]) for (const y of [0.265, 0.735]) {
+    const k = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+    k.addColorStop(0, 'rgba(0,0,0,.85)'); k.addColorStop(0.5, 'rgba(0,0,0,.5)'); k.addColorStop(1, 'rgba(0,0,0,0)');
+    g.save(); g.translate(x * w, y * w); g.scale(w * 0.11, w * 0.1); g.fillStyle = k; g.fillRect(-1, -1, 2, 2); g.restore();
+  }
 }, { repeat: false });
 
 export const beamTexture = () => canvasTex('beam', 8, 128, (g, w, h) => {

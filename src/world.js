@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import * as W from './worlddef.js';
 import { Terrain, ribbon, roadCols } from './terrain.js';
 import { Sky } from './sky.js';
-import { Scatter, Buildings, vertexMat, SOLID, SOFT, BOXES } from './scenery.js';
+import { Scatter, Buildings, vertexMat, SOLID, SOFT, BOXES, WASH } from './scenery.js';
 import { Builder, rgb } from './geo.js';
 import { LOOK, regionDetail, regionColor, pickProp, roadMaterial, sea, waterMaterial } from './trackscene.js';
 import { VERGE } from './trackenv.js';
@@ -71,7 +71,10 @@ export class World {
     yield ['Final checks', 0.96];
     const m = new THREE.Mesh(this.solid.geometry(), vertexMat());
     m.castShadow = m.receiveShadow = true;
-    this.scene.add(m);
+    // Parapets are too thin to receive the shadow map cleanly: it left a sawtooth along their tops.
+    const rails = new THREE.Mesh(this.rails.geometry(), vertexMat());
+    rails.castShadow = true;
+    this.scene.add(m, rails);
   }
 
   _terrain() {
@@ -125,7 +128,7 @@ export class World {
       // Bridges have no grass verge.
       const cols = roadCols(p.hw, VERGE).map(([lat, ...c]) => [Math.abs(lat) > p.hw ? (i) => (r.onBridge[i] ? Math.sign(lat) * Math.min(Math.abs(lat), p.hw + 0.4) : lat) : lat, ...c]);
       for (let a = 0; a < end; a += 48) {
-        const m = new THREE.Mesh(ribbon(p, cols, { from: a, to: Math.min(end, a + 48), lift: 0.02 + order[r.kind] * 0.012, color: verge }), mat);
+        const m = new THREE.Mesh(ribbon(p, cols, { from: a, to: Math.min(end, a + 48), lift: r.lift, color: verge }), mat);
         m.receiveShadow = true;
         m.matrixAutoUpdate = false;
         this.scene.add(m);
@@ -175,7 +178,7 @@ export class World {
 
   /** Parapets, sides and piers wherever a road crosses water. */
   _bridges() {
-    const s = this.solid, LOOKS = { highway: '#d3cec2', coast: '#d3cec2', street: '#d9c6a4', lane: '#a89a80', dirt: '#7b5a3b' };
+    const s = this.solid, w = (this.rails = new Builder()), LOOKS = { highway: '#d3cec2', coast: '#d3cec2', street: '#d9c6a4', lane: '#a89a80', dirt: '#7b5a3b' };
     for (const r of W.roads) for (const [a, b] of r.bridges) {
       const p = r.path, col = LOOKS[r.kind], tall = r.kind === 'dirt' ? 0.7 : 0.95, deep = 1.15;
       s.at(0, 0, 0);
@@ -186,7 +189,7 @@ export class World {
           const m = P(i, side * (p.hw + 0.55), 0), n = P(j, side * (p.hw + 0.55), 0);
           // Leave gaps where another road joins.
           const open = W.index.near(m[0], m[2], this.near).edge < 0.35 || W.index.near(n[0], n[2], this.near).edge < 0.35, top = open ? 0.02 : tall;
-          const q = (u, v, w, x) => (side > 0 ? s.quad(u, v, w, x, col) : s.quad(x, w, v, u, col));
+          const q = (u, v, m2, x) => (side > 0 ? w.quad(u, v, m2, x, col) : w.quad(x, m2, v, u, col));
           const inn = side * (p.hw + 0.25), outr = side * (p.hw + 0.75);
           q(P(i, inn, -0.1), P(i, inn, top), P(j, inn, top), P(j, inn, -0.1));
           q(P(i, inn, top), P(i, outr, top), P(j, outr, top), P(j, inn, top));
@@ -386,6 +389,7 @@ export class World {
       } else {
         const post = (s, lat, tag) => {
           const q = road.point(s, lat, {}), y = W.base(q.x, q.z), h = q.h;
+          if (W.index.near(q.x, q.z).edge < 1) return; // another road runs here
           this.solid.at(q.x, y, q.z, h).box(0, -1, 0, 0.28, 5.4, 0.28, '#e8ebec');
           this.solid.box(0, 0, 0, 0.8, 0.9, 0.8, col);
           if (tag) this._panel(q.x, y + 4.3, q.z, h + Math.PI, 2.6, 1.5, labelTexture(`${p.type}-${tag}`, tag, col, '#ffffff', 256, 148), true);
@@ -438,11 +442,11 @@ export class World {
         if (cl < 0.12 || R() < 0.45) continue;
         const lat = side * (p.hw + R.range(13, 22)), x = p.X[i] + p.TZ[i] * lat, z = p.Z[i] - p.TX[i] * lat, reg = W.regionAt(x, z);
         if (W.index.near(x, z).edge < 11 || !clear(x, z, 10) || t.slope(x, z) > 0.22 || inCity(x, z, 14) || W.inland(x, z) < 60 || W.waterAt(x, z, wet).edge < 15) continue;
-        const kind = reg === 'desert' ? 'adobe' : reg === 'alpine' ? 'chalet' : reg === 'forest' ? 'chalet' : R() < 0.16 ? 'barn' : R.pick(['houseA', 'houseB', 'houseC']);
+        const kind = reg === 'desert' ? 'adobe' : reg === 'alpine' ? 'chalet' : reg === 'forest' ? 'cabin' : R() < 0.16 ? 'barn' : R.pick(['houseA', 'houseB', 'houseC']);
         const h = Math.atan2(p.X[i] - x, p.Z[i] - z), [hx, hz] = BOXES[kind];
         if (this.homes?.some((q) => Math.hypot(q[0] - x, q[1] - z) < 20)) continue;
         (this.homes ||= []).push([x, z]);
-        sc.add(kind, x, Math.min(this.height(x, z), this.height(x + 4, z), this.height(x, z + 4), this.height(x - 4, z)) - 0.1, z, h, 1, R.range(0.92, 1.06));
+        sc.add(kind, x, Math.min(this.height(x, z), this.height(x + 4, z), this.height(x, z + 4), this.height(x - 4, z)) - 0.1, z, h, 1, WASH[kind] ? R.pick(WASH[kind]) : R.range(0.92, 1.06));
         this._box(x, z, hx, hz, h);
       }
     }
@@ -496,7 +500,7 @@ export class World {
   /** @param under true for something below a bridge rather than on it */
   height(x, z, near = W.index.near(x, z, this.near), under = false) {
     const bridge = near.road?.onBridge[near.i];
-    if (near.road && near.edge <= (bridge ? 0.4 : 0) && !under) return W.base(x, z);
+    if (near.road && near.edge <= (bridge ? 0.4 : 0) && !under) return near.road.path.surfaceY(near.i, near.s / near.road.path.ds - near.i, near.lat) + near.road.lift;
     if (inCity(x, z, 4) && W.lotAt(x, z)) return W.base(x, z) + 0.14;
     if (!under && W.padAt(x, z)) return W.base(x, z) + 0.05;
     let t = this.terrain.sample(x, z);
@@ -504,6 +508,12 @@ export class World {
     if (w.edge < 0 && !w.lake) t = Math.max(t, w.level - 0.42); // rivers are shallow enough to drive through
     if (near.road && near.edge < VERGE && !bridge) return Math.max(t, W.base(x, z) - 0.9 * smoothstep(0, VERGE, near.edge));
     return t;
+  }
+
+  /** Height of the drawn surface under a wheel. */
+  wheelY(x, z, car) {
+    const n = W.index.near(x, z, (this.wheelNear ||= {}));
+    return this.height(x, z, n, !!n.road?.onBridge[n.i] && n.edge < 1 && car.y < W.base(x, z) - 1.5);
   }
 
   ground(x, z, car, out) {
@@ -557,7 +567,7 @@ export class World {
         car.vx *= 0.94; car.vz *= 0.94;
         continue;
       }
-      const v = bounceOff(car, h.nx, h.nz, h.depth, { restitution: 0.2, friction: 0.25, turn: c.box ? 1 : 0.4 });
+      const v = bounceOff(car, h.nx, h.nz, h.depth, { restitution: 0.2, friction: c.box ? 0.08 : 0.18, turn: c.box ? 1 : 0.4 });
       if (v > 1.5) car.event('wall', Math.min(1, v / 16));
     }
   }

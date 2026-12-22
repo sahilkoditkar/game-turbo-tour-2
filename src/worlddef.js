@@ -306,7 +306,7 @@ const ROADS = [
   { id: 'hedge', name: 'Hedge Trail', kind: 'dirt', snap: true, pts: [[-790, -640, 0], [-820, -820, 70], [-700, -900, 60], [-680, -1060, 0]] },
   { id: 'heath', name: 'Heath Trail', kind: 'dirt', snap: true, pts: [[-150, 940, 0], [-60, 1080, 80], [130, 1080, 70], [220, 1300, 0]] },
   { id: 'tamhini', name: 'Tamhini Trail', kind: 'dirt', snap: true, pts: [[-2280, -1010, 0], [-2200, -1110, 60], [-2090, -1050, 60], [-1990, -1160, 60], [-2030, -1290, 0]] },
-  { id: 'sahyadri', name: 'Sahyadri Trail', kind: 'dirt', snap: true, pts: [[-2480, 720, 0], [-2430, 850, 60], [-2530, 950, 60], [-2390, 1040, 60], [-2360, 1140, 0]] },
+  { id: 'sahyadri', name: 'Western Ghat Trail', kind: 'dirt', snap: true, pts: [[-2480, 720, 0], [-2430, 850, 60], [-2530, 950, 60], [-2390, 1040, 60], [-2360, 1140, 0]] },
   { id: 'rajgad', name: 'Rajgad Trail', kind: 'dirt', snap: true, pts: [[-1830, 1680, 0], [-1740, 1620, 60], [-1650, 1730, 60], [-1560, 1630, 60], [-1460, 1720, 60], [-1400, 1640, 50], [-1320, 1660, 0]] },
   { id: 'purandar', name: 'Purandar Trail', kind: 'dirt', snap: true, pts: [[-1090, 1440, 0], [-930, 1370, 70], [-800, 1490, 70], [-640, 1400, 70], [-500, 1530, 70], [-340, 1450, 70], [-220, 1490, 0]] },
   { id: 'mesa', name: 'Mesa Trail', kind: 'dirt', top: 'sand', snap: true, pts: [[1000, 910, 0], [930, 1050, 60], [1070, 1170, 60], [980, 1320, 60], [1010, 1490, 0]] },
@@ -338,8 +338,8 @@ function buildRoads() {
     const path = new Path(pts, { closed: !!def.closed, width: WIDTH[def.kind], step: 6, smooth: def.kind === 'street' ? 1 : 6 });
     path.base = base;
     path.setElevation(base);
-    const top = def.top || def.kind;
-    roads.push({ id: def.id, name: def.name, kind: def.kind, top, surface: TOP_SURFACE[top] || 'asphalt', path, rank: RANK[def.kind], idx: roads.length });
+    const top = def.top || def.kind, lift = 0.02 + RANK[def.kind] * 0.012; // better roads are drawn over lesser ones
+    roads.push({ id: def.id, name: def.name, kind: def.kind, top, surface: TOP_SURFACE[top] || 'asphalt', path, rank: RANK[def.kind], lift, idx: roads.length });
   };
   for (const def of ROADS) if (!def.snap) add(def, def.coast ? pairs(PUNE.COAST_ROAD).map((p) => [...p, 170]) : def.pts);
   PUNE.STREETS.forEach(([name, closed, pts], i) => add({ id: 'st' + i, name, kind: 'street', closed, top: name.endsWith(' Lane') ? 'cobble' : undefined }, pairs(pts).map((p) => [...p, 0])));

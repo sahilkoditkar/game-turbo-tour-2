@@ -171,7 +171,7 @@ export class WorldMode {
     const g = save.d.guide, touch = this.app.touchy;
     if (g === 0) {
       this.setRoute(W.HQ);
-      this.hud.banner('Welcome to Sahya', 'Follow the arrows to Festival HQ', 4200, 'title');
+      this.hud.banner('Welcome to Pune', 'Follow the arrows to Festival HQ', 4200, 'title');
       this.tip = touch ? 'Your car speeds up by itself. Steer on the left, brake and drift on the right.' : 'Drive with WASD or the arrow keys. Space is the handbrake.';
     } else if (g === 1) {
       this.setRoute(W.placeById['ev-meadow']);

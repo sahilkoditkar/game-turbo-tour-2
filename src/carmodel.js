@@ -281,23 +281,24 @@ function buildBody(c) {
     }
     return best;
   };
-  const endZ = (x, y, dir) => {
+  const endRaw = (x, y, dir) => {
     // Walk in from the end until the section contains (x, y), then refine.
     const has = (z) => { const h = sideX(y, z); return h >= Math.abs(x) && y <= topY(x, z) + 0.002; };
     let out = dir * L * 0.4999, z = out;
     for (let i = 0; i < 60 && !has(z); i++) { out = z; z -= dir * L * 0.006; }
     let inn = z;
     for (let i = 0; i < 12; i++) { const m = (out + inn) / 2; if (has(m)) inn = m; else out = m; }
-    const w = Math.max(...section(inn, false).map((q) => q[0]));
-    return inn + bow(inn, Math.abs(x) / w);
+    return inn;
   };
+  const swept = (x, z) => z + bow(z, Math.abs(x) / Math.max(...section(z, false).map((q) => q[0])));
+  const endZ = (x, y, dir) => swept(x, endRaw(x, y, dir));
   const endPt = (x, y, dir, o) => {
-    for (let i = 0; i < 24; i++) {
-      const z = endZ(x, y, dir);
-      if (L / 2 - Math.abs(z) < 0.36 || x < 0.1) return [x, y, z + dir * o];
-      x *= 0.975; y *= 0.997;
-    }
-    return [x, y, endZ(x, y, dir) + dir * o];
+    // Points above or outside the nose wrap onto the bonnet and the wings instead of tearing away.
+    const lim = L / 2 - 0.3, z = endRaw(x, y, dir);
+    if (Math.abs(z) >= lim) return [x, y, swept(x, z) + dir * o];
+    const side = sideX(y, dir * lim);
+    if (side > 0) x = Math.min(x, side);
+    return [x, Math.min(y, topY(x, dir * lim)) + o, swept(x, dir * lim) + dir * o];
   };
   const mir = (p, s) => { p[0] *= s; return p; };
   /** Lays a quad given in projection coordinates onto the body. fn maps (u, v) to a 3D point. */
@@ -397,10 +398,10 @@ function buildBody(c) {
   if (S.round) {
     // Pontoon headlamps faired into the wings.
     for (const s of [-1, 1]) {
-      const x = 0.66 * W, z = 0.43 * L, y = 0.68;
-      accent.blob(s * x, y, z - 0.07, 0.125, 0.125, 0.22, c.color, { jag: 0, detail: 3, shade: 0 });
-      tube(trim, [s * x, y, z + 0.04], [s * x, y, z + 0.125], 0.112, 20, CHROME, '#f5f3ea');
-      lights.blob(s * x, y, z + 0.115, 0.094, 0.094, 0.045, '#ffffff', { jag: 0, detail: 2, shade: 0 });
+      const x = 0.6 * W, y = 0.575, z = endZ(x, y, 1);
+      accent.blob(s * x, y, z - 0.13, 0.115, 0.115, 0.17, c.color, { jag: 0, detail: 3, shade: 0 });
+      tube(trim, [s * x, y, z - 0.06], [s * x, y, z + 0.022], 0.1, 20, CHROME, '#f5f3ea');
+      lights.blob(s * x, y, z + 0.016, 0.084, 0.084, 0.028, '#ffffff', { jag: 0, detail: 2, shade: 0 });
       lights.blob(s * 0.42, 0.42, endZ(0.42, 0.42, 1), 0.04, 0.04, 0.03, '#ffffff', { jag: 0, detail: 1, shade: 0 });
       roundLamp(tails, 0.46, 0.55, 0.055, -1, '#ffffff', CHROME);
     }
@@ -526,16 +527,10 @@ function openCockpit({ c, L, W, topY, trim, accent, glass, CHROME }) {
     let p = null;
     for (let i = 0; i <= 10; i++) { const a = (i / 10) * Math.PI, q = [x + Math.cos(a) * 0.19, y + 0.04 + Math.sin(a) * 0.36, zc - 0.5]; if (p) trim.beam(p, q, 0.034, CHROME); p = q; }
   }
-  // Driver: open-face helmet and goggles.
-  trim.blob(0.3, y + 0.16, zc - 0.17, 0.2, 0.18, 0.14, '#33507a', { jag: 0, detail: 2 });
-  trim.blob(0.3, y + 0.43, zc - 0.14, 0.13, 0.145, 0.145, '#f4f1e8', { jag: 0, detail: 3, shade: 0.15 });
-  trim.blob(0.3, y + 0.39, zc - 0.07, 0.095, 0.09, 0.09, '#e0ab85', { jag: 0, detail: 2, shade: 0.15 });
-  trim.box(0.3, y + 0.4, zc + 0.0, 0.18, 0.055, 0.03, '#17191f');
-  trim.box(0.3, y + 0.485, zc - 0.13, 0.05, 0.1, 0.26, '#d8372a');
+  // Steering wheel.
   let p = null;
   for (let i = 0; i <= 14; i++) { const a = (i / 14) * 6.2832, q = [0.3 + Math.cos(a) * 0.17, y + 0.15 + Math.sin(a) * 0.155, zc + 0.27 - Math.sin(a) * 0.07]; if (p) trim.beam(p, q, 0.024, '#6b4326'); p = q; }
   trim.beam([0.13, y + 0.15, zc + 0.27], [0.47, y + 0.15, zc + 0.27], 0.018, CHROME);
-  trim.beam([0.14, y + 0.12, zc - 0.05], [0.18, y + 0.17, zc + 0.24], 0.07, '#33507a'); trim.beam([0.46, y + 0.12, zc - 0.05], [0.42, y + 0.17, zc + 0.24], 0.07, '#33507a');
   // Wrapped windscreen.
   const zs = 0.055 * L, n = 14;
   let a = null;
@@ -582,11 +577,11 @@ function buildF1(c) {
     trim.beam([s * 0.05, 0.4, -0.44 * L], [s * 0.05, 0.86, -0.47 * L], 0.035, CARBON);
     for (const [z, x0] of [[wz[0], 0.14], [wz[1], 0.1]]) for (const [dz, y0, y1] of [[-0.26, 0.42, 0.44], [0.24, 0.42, 0.44], [-0.24, 0.2, 0.24], [0.22, 0.2, 0.24]]) trim.beam([s * x0, y0, z + dz], [s * (W - 0.34), y1, z + dz * 0.15], 0.026, CARBON);
   }
-  // Driver and halo.
+  // Cockpit, headrest, steering wheel and halo.
   const hz = -0.005 * L;
   trim.box(0, 0.58, 0.02 * L, 0.42, 0.05, 0.62, '#0b0c0d');
-  trim.blob(0, 0.75, hz, 0.135, 0.145, 0.155, '#ffc83d', { jag: 0, detail: 3, shade: 0.12 });
-  trim.blob(0, 0.76, hz + 0.05, 0.12, 0.05, 0.12, '#101418', { jag: 0, detail: 2, shade: 0 });
+  trim.box(0, 0.62, hz - 0.12, 0.32, 0.17, 0.14, '#23272d');
+  trim.box(0, 0.63, hz + 0.36, 0.28, 0.13, 0.03, '#23272d'); accent.box(0, 0.67, hz + 0.343, 0.1, 0.05, 0.01, c.accent);
   let a = null;
   for (let i = 0; i <= 16; i++) { const t = -1 + i / 8, q = [t * 0.27, 0.9 - 0.05 * t ** 4, 0.095 * L - 0.62 * Math.abs(t) ** 2.6]; if (a) trim.beam(a, q, 0.05, CARBON); a = q; }
   trim.beam([0, 0.9, 0.095 * L], [0, 0.6, 0.12 * L], 0.035, CARBON);
@@ -731,7 +726,7 @@ export class CarModel {
     });
     shadowMat.map ||= blobShadow();
     this.shadow = new THREE.Mesh(g.shadowG, shadowMat);
-    this.shadow.position.y = 0.05;
+    this.shadow.position.y = 0.025;
     this.shadow.renderOrder = 2;
     this.tilt.add(this.shadow);
     this.setColor(color);
@@ -774,11 +769,14 @@ export class CarModel {
     this._q.setFromUnitVectors(this._y, this._up);
     this.tilt.quaternion.copy(this._q).multiply(this._h.setFromAxisAngle(this._y, pose.h));
     this.body.rotation.set(car.pitch, 0, car.rollB);
-    const st = -car.steer * Math.min(0.5, car.maxSteer(Math.abs(car.vf)) + 0.12) - (car.slide > 0.3 ? car.slip * 0.6 * car.slide : 0);
+    // The contact shadow lies on the ground, whatever the car above it is doing.
+    if (car.gy !== undefined) { const up = pose.y - car.gy; this.shadow.position.y = 0.025 - up; this.shadow.scale.setScalar(Math.max(0.35, 1 - Math.max(0, up) * 0.16)); }
+    const st = (car.delta || 0) * 1.15;
     for (let i = 0; i < 4; i++) {
       const w = this.wheels[i];
       if (i < 2 || !car.input.handbrake) w.rotation.x = car.wheelSpin;
-      if (i < 2) w.rotation.y = clamp(st, -0.55, 0.55);
+      if (i < 2) w.rotation.y = clamp(st, -0.6, 0.6);
+      w.position.y = this.parts.r + (car.wy ? car.wy[i] : 0);
     }
     this.tail.emissiveIntensity = car.input.brake > 0.1 || car.input.handbrake ? 3 : 0.55;
     this.shadow.visible = car.gap < 1.5 && !this.ghostMat;

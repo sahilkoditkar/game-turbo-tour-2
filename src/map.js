@@ -36,7 +36,7 @@ export class MapScreen {
     el.className = 'screen map';
     const d = save.d, ev = Object.keys(d.events).length;
     el.innerHTML = `<canvas></canvas>
-      <div class="map-top"><button class="btn icon tap" data-a="close" aria-label="Close map">✕</button><h2>Sahya</h2>
+      <div class="map-top"><button class="btn icon tap" data-a="close" aria-label="Close map">✕</button><h2>Pune</h2>
       <p><b>${ev}</b>/20 events <b>${save.starCount}</b>/63 stars <b>${d.boards.length}</b>/40 boards <b>${d.discovered.length}</b>/${W.places.length} places</p></div>
       <div class="map-zoom"><button class="btn icon tap" data-a="in" aria-label="Zoom in">+</button><button class="btn icon tap" data-a="out" aria-label="Zoom out">−</button><button class="btn icon tap" data-a="me" aria-label="Centre on my car">◎</button></div>
       <div class="map-card" hidden></div><p class="map-hint">${app.touchy ? 'Drag to move, pinch to zoom, tap a place or road' : 'Drag or use the arrow keys, scroll to zoom, click a place or road'}</p><p class="map-credit">Outline: DataMeet · Rivers © OpenStreetMap contributors</p>`;

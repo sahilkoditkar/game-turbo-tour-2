@@ -159,6 +159,7 @@ export class Traffic {
       if (dp < 14 && player.y - c.y < 1.6) {
         const vx = player.vx, vz = player.vz, hit = collideCars(player, c);
         if (hit) {
+          c.r = clamp(c.r, -1.7, 1.7); player.r = clamp(player.r, -1.8, 1.8);
           c.hurt = 0.01; c.near = true;
           c.spin = Math.max(c.spin, 0.25);
           if (hit.power > 0.02) hits.push({ ...hit, dv: Math.hypot(player.vx - vx, player.vz - vz) });
@@ -167,7 +168,7 @@ export class Traffic {
       const y = base(c.x, c.z), e = 1.5, s = Math.sin(c.h), k = Math.cos(c.h);
       c.y = damp(c.y, y, 20, dt);
       const g = (base(c.x + s * e, c.z + k * e) - base(c.x - s * e, c.z - k * e)) / (2 * e);
-      c.mesh.position.set(c.x, y + 0.03, c.z);
+      c.mesh.position.set(c.x, y + 0.02 + c.edge.road.lift, c.z);
       c.mesh.rotation.set(-Math.atan(g), c.h, 0);
     }
     return hits;

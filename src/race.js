@@ -62,7 +62,7 @@ export class RaceMode {
       this.ghostModel = new CarModel(this.o.entries[0].spec.car, '#ffffff', { ghost: true });
       this.scene.add(this.ghostModel.root);
       this.ghostPose = {};
-      this.ghostCar = { nx: 0, nz: 0, pitch: 0, rollB: 0, steer: 0, vf: 0, slide: 0, slip: 0, gap: 0, wheelSpin: 0, input: {}, maxSteer: () => 0.3 };
+      this.ghostCar = { nx: 0, nz: 0, pitch: 0, rollB: 0, steer: 0, vf: 0, slide: 0, slip: 0, gap: 0, wheelSpin: 0, input: {} };
     }
   }
 

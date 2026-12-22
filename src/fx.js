@@ -186,7 +186,7 @@ export function carEffects(car, model, pose, fx, key, dt) {
   const s = Math.sin(pose.h), c = Math.cos(pose.h), p = model.parts;
   for (let i = 0; i < 4; i++) {
     const w = model.wheels[i].position, x = pose.x + c * w.x + s * w.z, z = pose.z - s * w.x + c * w.z;
-    const y = pose.y + car.nx * (x - pose.x) + car.nz * (z - pose.z);
+    const y = pose.y + (car.wy ? car.wy[i] : 0) + car.nx * (x - pose.x) + car.nz * (z - pose.z);
     const rear = i > 1, m = rear ? mark : Math.max(car.under * 0.5, lock, slip > 0.3 ? 0.3 : 0) * (onGround ? 1 : 0);
     if (splash) {
       skids.mark(key + i, x, y, z, pose.h, 0, p.tw);
