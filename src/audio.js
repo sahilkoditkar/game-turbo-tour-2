@@ -69,6 +69,7 @@ class Audio {
   chime(big = false) { (big ? [523, 659, 784, 1046, 1318] : [784, 1046]).forEach((f, i) => { this.tone(f, big ? 0.4 : 0.22, { type: 'triangle', vol: 0.22, at: i * 0.08 }); }); }
   crash(p) { this.burst(0.18 + p * 0.35, 900 + p * 1800, { vol: 0.25 + p * 0.6, to: 120 }); this.tone(90, 0.2, { type: 'sine', vol: 0.4 * p, to: 40 }); if (p > 0.35) this.burst(0.3, 4200, { type: 'bandpass', q: 3, vol: 0.12 * p, at: 0.02 }); }
   smash() { this.burst(0.3, 2600, { vol: 0.5, to: 300 }); this.tone(260, 0.12, { type: 'square', vol: 0.12, to: 90 }); }
+  shift(p) { this.burst(0.07, 1500, { type: 'bandpass', q: 1.5, vol: 0.1 + 0.1 * p, to: 500 }); this.tone(120, 0.08, { type: 'triangle', vol: 0.14 * p, to: 70 }); }
   land(p) { this.burst(0.2, 300, { vol: 0.5 * p, to: 80 }); }
   whoosh() { this.burst(0.35, 700, { type: 'bandpass', q: 1.2, vol: 0.3, to: 2400 }); }
   horn() { this.tone(392, 0.4, { type: 'sawtooth', vol: 0.1 }); this.tone(494, 0.4, { type: 'sawtooth', vol: 0.1 }); }

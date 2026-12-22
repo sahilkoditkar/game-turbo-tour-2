@@ -28,6 +28,8 @@ export function brakeAssist(car, inp, path, s, dir = 1) {
   if (over > 0) { inp.throttle = Math.min(inp.throttle, over > 1.2 ? 0 : 0.35); inp.brake = Math.max(inp.brake, clamp((over - 0.8) / 4.5, 0, 0.95)); }
 }
 
+const ROUGH = { cobble: 0.16, dirt: 0.12, packed: 0.08, hardsand: 0.1, grass: 0.18, sand: 0.18, snow: 0.14 };
+
 export class PlayerView {
   constructor(app, scene, car, { color, player = 0, night = false }) {
     this.app = app; this.car = car; this.player = player; this.scene = scene;
@@ -81,11 +83,23 @@ export class PlayerView {
   /** Handles bumps, landings and gear changes since the last frame. */
   events(fx) {
     const { car } = this;
+    this._feel();
     if (!car.hits) return;
     for (const h of car.hits) {
-      if (h.type === 'wall') { audio.crash(h.power); this.rig.kick(h.power); this.app.input.rumble(this.player, h.power, 160); fx.particles.sparks(h.x, car.y, h.z, Math.round(4 + h.power * 14), car.vx, car.vz); } else if (h.type === 'land') { audio.land(h.power); this.rig.kick(h.power * 0.6); this.app.input.rumble(this.player, h.power * 0.7, 120); }
+      if (h.type === 'wall') { audio.crash(h.power); this.rig.kick(h.power); this.app.input.rumble(this.player, h.power, 160); fx.particles.sparks(h.x, car.y, h.z, Math.round(4 + h.power * 14), car.vx, car.vz); } else if (h.type === 'land') { audio.land(h.power); this.rig.kick(h.power * 0.6); this.app.input.rumble(this.player, h.power * 0.7, 120); } else if (h.type === 'shift' && this.engine) { audio.shift(clamp(car.input.throttle, 0, 1)); this.app.input.rumble(this.player, 0.12, 40); }
     }
     car.hits = null;
+  }
+
+  /** What the road is doing, through the pad: kerbs, setts, loose ground and sliding tyres. */
+  _feel() {
+    const { car } = this, now = performance.now();
+    if (now < (this.nextFeel || 0) || car.gap > 0 || car.speed < 5) return;
+    const slide = clamp((Math.abs(car.slip) - 0.14) * 0.9, 0, 0.3), f = clamp(car.speed / 30, 0.3, 1);
+    const p = Math.max(slide, car.surface === 'kerb' ? 0.4 : ROUGH[car.surface] ? ROUGH[car.surface] * f : 0);
+    if (p < 0.05 || (this.app.touch.active && p < 0.2)) return;
+    this.nextFeel = now + 110;
+    this.app.input.rumble(this.player, p, 100);
   }
 
   draw(alpha, dt, fx, opts) {

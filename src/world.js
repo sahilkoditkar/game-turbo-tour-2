@@ -8,7 +8,7 @@ import { Builder, rgb } from './geo.js';
 import { LOOK, regionDetail, regionColor, pickProp, roadMaterial, sea, waterMaterial } from './trackscene.js';
 import { VERGE } from './trackenv.js';
 import { hitCircle, hitBox, bounceOff } from './crash.js';
-import { brandTexture, labelTexture, beamTexture } from './textures.js';
+import { ROAD_U0, ROAD_U1, brandTexture, labelTexture, beamTexture } from './textures.js';
 import { rng, fbm, lerp, smoothstep, clamp } from './util.js';
 import { bakedCar, bakedMaterial } from './carmodel.js';
 import { CAR } from './data.js';
@@ -174,6 +174,47 @@ export class World {
       for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(out, [])) ix.push(a, c, b);
       add(pos, ix);
     }
+  }
+
+  /** Give-way lines where a smaller road meets a bigger one, and clean tarmac where equals cross. */
+  _junctions(graph) {
+    const b = new Builder(), pads = {}, o = {}, p0 = {};
+    const plain = (r) => !['dirt', 'snow', 'sand', 'cobble'].includes(r.top);
+    for (const n of graph.nodes) {
+      const roads = [...new Set(n.edges.map((e) => e.road))];
+      if (roads.length < 2) continue;
+      const main = roads.reduce((a, r) => (r.lift > a.lift || (r.lift === a.lift && r.path.hw > a.path.hw) ? r : a)), equals = roads.filter((r) => r.lift === main.lift && plain(r));
+      if (equals.length > 1 && plain(main)) {
+        // Strips of the main road's own surface, taken from between its painted lines.
+        const R = Math.min(...equals.map((r) => r.path.hw)) - 0.3, N = 14, pad = (pads[main.top] ||= new Builder());
+        const at = (x, z) => [n.x + x, this.height(n.x + x, n.z + z) + 0.012, n.z + z];
+        for (let k = 0; k < N; k++) {
+          const x0 = -R + (2 * R * k) / N, x1 = x0 + (2 * R) / N, c0 = Math.sqrt(Math.max(0, R * R - x0 * x0)), c1 = Math.sqrt(Math.max(0, R * R - x1 * x1));
+          const ua = ROAD_U0 + (ROAD_U1 - ROAD_U0) * (k % 2 ? 0.2 : 0.08), ub = ROAD_U0 + (ROAD_U1 - ROAD_U0) * (k % 2 ? 0.08 : 0.2), v = (z) => (n.z + z) / 14;
+          for (let q = 0; q < 6; q++) {
+            const a = -1 + q / 3, d = a + 1 / 3, A = at(x0, c0 * a), B = at(x1, c1 * a), C = at(x1, c1 * d), D = at(x0, c0 * d);
+            pad.tri(A, D, C, '#ffffff', [ua, v(c0 * a)], [ua, v(c0 * d)], [ub, v(c1 * d)]); pad.tri(A, C, B, '#ffffff', [ua, v(c0 * a)], [ub, v(c1 * d)], [ub, v(c1 * a)]);
+          }
+        }
+      }
+      for (const e of n.edges) {
+        const r = e.road;
+        if (r === main || !plain(r)) continue;
+        const sgn = e.a === n ? 1 : -1, s0 = sgn > 0 ? e.s0 : e.s1;
+        // Walk away from the junction until the side road is clear of the main one.
+        let d = 2;
+        for (; d < 40 && d < e.len; d += 0.5) { r.path.at(s0 + sgn * d, o); main.path.project(o.x, o.z, -1, p0); if (p0.dist > main.path.hw + 1.1) break; }
+        if (d >= 40 || d >= e.len) continue;
+        const hw = r.path.hw, P = (lat, ds) => { const q = r.path.point(s0 + sgn * (d + ds), sgn * lat, {}); return [q.x, this.height(q.x, q.z) + 0.012, q.z]; };
+        for (let l = 0.4; l < hw - 0.7; l += 0.95) for (const row of [0, 0.55]) {
+          const a = P(l, row), c = P(l + 0.6, row), f = P(l + 0.6, row + 0.32), g = P(l, row + 0.32);
+          if ((c[0] - a[0]) * (g[2] - a[2]) - (c[2] - a[2]) * (g[0] - a[0]) < 0) b.quad(a, c, f, g, '#f1efe8'); else b.quad(g, f, c, a, '#f1efe8');
+        }
+      }
+    }
+    const put = (k, mat, uv) => { const m = new THREE.Mesh(k.geometry(uv), mat); m.receiveShadow = true; this.scene.add(m); };
+    for (const top in pads) put(pads[top], roadMaterial(top, 5), true);
+    if (!b.empty) put(b, new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -9, polygonOffsetUnits: -27 }));
   }
 
   /** Parapets, sides and piers wherever a road crosses water. */
@@ -390,7 +431,7 @@ export class World {
         const post = (s, lat, tag) => {
           const q = road.point(s, lat, {}), y = W.base(q.x, q.z), h = q.h;
           if (W.index.near(q.x, q.z).edge < 1) return; // another road runs here
-          this.solid.at(q.x, y, q.z, h).box(0, -1, 0, 0.28, 5.4, 0.28, '#e8ebec');
+          this.solid.at(q.x, y, q.z, h).box(0, -1, 0, 0.28, 4.6, 0.28, '#e8ebec');
           this.solid.box(0, 0, 0, 0.8, 0.9, 0.8, col);
           if (tag) this._panel(q.x, y + 4.3, q.z, h + Math.PI, 2.6, 1.5, labelTexture(`${p.type}-${tag}`, tag, col, '#ffffff', 256, 148), true);
           this._circle(q.x, q.z, 0.35);
@@ -567,7 +608,7 @@ export class World {
         car.vx *= 0.94; car.vz *= 0.94;
         continue;
       }
-      const v = bounceOff(car, h.nx, h.nz, h.depth, { restitution: 0.2, friction: c.box ? 0.08 : 0.18, turn: c.box ? 1 : 0.4 });
+      const v = bounceOff(car, h.nx, h.nz, h.depth, { restitution: 0.2, friction: c.box ? 0.08 : 0.18, turn: c.box ? 1 : 0, at: h.at });
       if (v > 1.5) car.event('wall', Math.min(1, v / 16));
     }
   }

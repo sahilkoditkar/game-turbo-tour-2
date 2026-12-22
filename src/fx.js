@@ -190,7 +190,7 @@ export function carEffects(car, model, pose, fx, key, dt) {
     const rear = i > 1, m = rear ? mark : Math.max(car.under * 0.5, lock, slip > 0.3 ? 0.3 : 0) * (onGround ? 1 : 0);
     if (splash) {
       skids.mark(key + i, x, y, z, pose.h, 0, p.tw);
-      if (v > 2 && Math.random() < dt * Math.min(70, v * 6)) particles.dust(x, y + 0.35, z, car.vx * 1.1, car.vz * 1.1, DUST.water, Math.min(1.1, v / 11));
+      if (onGround && v > 2 && Math.random() < dt * Math.min(70, v * 6)) particles.dust(x, y + 0.35, z, car.vx * 1.1, car.vz * 1.1, DUST.water, Math.min(1.1, v / 11));
       continue;
     }
     if (loose) skids.mark(key + i, x, y, z, pose.h, onGround && v > 3 ? 0.22 : 0, p.tw, white ? RUT_SNOW : RUT_DIRT);

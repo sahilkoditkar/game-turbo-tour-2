@@ -32,7 +32,7 @@ export const SURFACE = {
   cobble: { grip: 0.92, speed: 0.97, loose: 0, dust: 0, rumble: 0.35, rough: 0.009 },
   grass: { grip: 0.6, speed: 0.5, loose: 0.35, dust: 0.5, rumble: 0.5, rough: 0.026 },
   sand: { grip: 0.58, speed: 0.44, loose: 0.4, dust: 1, rumble: 0.4, rough: 0.026 },
-  water: { grip: 0.62, speed: 0.24, loose: 0.2, dust: 0, rumble: 0.5 },
+  water: { grip: 0.62, speed: 0.24, loose: 0.2, dust: 0, rumble: 0.5, rough: 0.012 },
   snow: { grip: 0.48, speed: 0.5, loose: 0.5, dust: 0.8, rumble: 0.3, rough: 0.022 },
 };
 
@@ -198,7 +198,7 @@ export class Car {
     let slipWant = 0;
     const out = Math.abs(slip) > 0.24; // properly sideways, as opposed to a little loose
     if (inp.handbrake) slipWant = st * Math.min(0.95, 0.8 * sp.drift);
-    else if (throttle > 0.1) slipWant = out ? Math.max(0, st * Math.sign(slip)) * Math.sign(slip) * Math.min(0.85, (0.32 + 0.3 * throttle) * sp.drift) : st * 0.2 * throttle;
+    else if (throttle > 0.1) slipWant = out ? Math.max(0, st * Math.sign(slip)) * Math.sign(slip) * Math.min(0.85, (0.32 + 0.3 * throttle) * sp.drift * (1 + 0.45 * surf.loose * (1 - rally * 0.4))) : st * 0.2 * throttle;
     // How fast the tail may come round: out with the handbrake, back in, and back in against the lock.
     const against = out && !inp.handbrake && st * Math.sign(slip) < -0.12;
     const swing = inp.handbrake ? 1.5 : against ? 1.05 : 2;
@@ -292,7 +292,8 @@ export class Car {
     if (this.y < gy - TRAVEL) {
       if (this.airTime > 0.25 && rise - this.vy > 2.5) this.landed = Math.max(this.landed || 0, rise - this.vy);
       this.y = gy - TRAVEL;
-      this.vy = Math.max(this.vy, rise);
+      // A kerb or a ledge jolts the car; only a real slope may carry it upwards.
+      this.vy = Math.max(this.vy, Math.min(rise, Math.max(0, this.nx * this.vx + this.nz * this.vz) + 0.5));
     }
     if (this.airTime > 0.25 && !air) { this.event('land', clamp01(Math.max(this.landed || 0, rise - this.vy) / 12)); this.landed = 0; }
     this.gap = Math.max(0, this.y - gy - SAG);

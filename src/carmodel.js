@@ -620,7 +620,7 @@ function carGeometry(car, lo) {
     tailG: p.tails.empty ? null : p.tails.geometry(),
     glassG: p.glass.length ? creased(p.glass, 50) : null,
     wheelG: tw.map((w) => wheelGeometry(p.r, w, p.S.wheel)),
-    shadowG: new THREE.PlaneGeometry(car.wid * 1.45, car.len * 1.22).rotateX(-Math.PI / 2),
+    shadowG: new THREE.PlaneGeometry(car.wid * 1.3, car.len * 1.12).rotateX(-Math.PI / 2),
   };
   // Brake calipers sit still while the wheels turn.
   p.wz.forEach((z, i) => { for (const s of [-1, 1]) p.trim.box(s * (g.track[i] + tw[i] * 0.12), p.r - 0.02, z + (i ? 1 : -1) * p.r * 0.46, 0.07, p.r * 0.5, p.r * 0.2, car.price > 14000 ? '#e23a26' : '#7f868b'); });

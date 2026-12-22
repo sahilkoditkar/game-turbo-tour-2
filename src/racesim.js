@@ -98,6 +98,7 @@ export class RaceSim {
       if (c.driver) {
         if (lead && c.driver.dynamic && !lead.finished) c.driver.setPace(this.gap(c, lead), lead.prog / this.total);
         else if (c.finished || lead?.finished) c.driver.pace = c.finished ? 0.8 : 1;
+        c.driver.done = c.finished && !this.path.closed;
         if (c.driver.update(dt, all)) { this.reset(c); c.driver.stuck = 0; }
       }
       c.car.step(dt, this.env);

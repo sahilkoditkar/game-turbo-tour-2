@@ -78,7 +78,7 @@ export function collideCars(a, b) {
 }
 
 /** Pushes a car out of something solid. (nx, nz) points away from the obstacle, depth is the overlap. */
-export function bounceOff(car, nx, nz, depth, { restitution = 0.18, friction = 0.12, turn = 1 } = {}) {
+export function bounceOff(car, nx, nz, depth, { restitution = 0.18, friction = 0.12, turn = 1, at = null } = {}) {
   car.x += nx * depth;
   car.z += nz * depth;
   const vn = car.vx * nx + car.vz * nz;
@@ -90,6 +90,12 @@ export function bounceOff(car, nx, nz, depth, { restitution = 0.18, friction = 0
   const loss = 1 - friction * clamp01(-vn / 10) - 0.004;
   car.vx *= loss;
   car.vz *= loss;
+  // An off-centre hit throws the car round.
+  if (at) {
+    const lever = at[1] * nx - at[0] * nz, dv = -(1 + restitution) * vn;
+    car.r = Math.max(-3.2, Math.min(3.2, car.r + ((lever * dv * car.mass) / car.inertia) * 0.7));
+    car.spin = Math.max(car.spin || 0, clamp01((Math.abs(lever) * dv - 2) / 16) * 0.7);
+  }
   // Swing the nose along the obstacle so a glancing hit does not end in it.
   if (turn && speed > 2) {
     const tx = -nz, tz = nx, s = Math.sin(car.h) * tx + Math.cos(car.h) * tz >= 0 ? 1 : -1;
@@ -114,7 +120,7 @@ export function hitCircle(car, cx, cz, r) {
     if (car.halfL - Math.abs(f) < car.halfW - Math.abs(l)) { ef = Math.sign(f) || 1; el = 0; } else { ef = 0; el = Math.sign(l) || 1; }
     d = 0;
   } else { ef /= d; el /= d; }
-  return { nx: -(ef * s + el * k), nz: -(ef * k - el * s), depth: r - d };
+  return { nx: -(ef * s + el * k), nz: -(ef * k - el * s), depth: r - d, at: [qf * s + ql * k, qf * k - ql * s] };
 }
 
 /** Car box against a fixed rotated box {x, z, hx, hz, h}. */

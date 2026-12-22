@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Car } from '../src/car.js';
+import { Car, SURFACE } from '../src/car.js';
 import { carSpec, CARS, EVENTS, CHAMPS, CAR } from '../src/data.js';
 import { collideCars } from '../src/crash.js';
 import { TRACKS, TRACK, trackPath } from '../src/trackdefs.js';
@@ -123,5 +123,48 @@ test('dynamic rivals stay close to slow and quick drivers alike', () => {
     }
     assert.ok(you.finished);
     assert.ok(sum / k < 2.5, `skill ${skill}: nearest rival ${(sum / k).toFixed(2)} s away`);
+  }
+});
+
+test('kerbs jolt the car instead of launching it, and every surface keeps it on the ground', () => {
+  for (const type of Object.keys(SURFACE)) {
+    // A 14 cm step up, later a 14 cm step down.
+    const env = { ground: (x, z, c, o) => Object.assign(o, { y: z > 20 && z < 60 ? 0.14 : 0, gx: 0, gz: 0, type }) };
+    const c = new Car(carSpec('vento'));
+    c.place(0, 0, 0, 0, 20);
+    let gap = 0;
+    for (let i = 0; i < 480; i++) { c.input.throttle = 0.6; c.step(1 / 120, env); gap = Math.max(gap, c.gap); }
+    assert.ok(Number.isFinite(c.y) && Number.isFinite(c.x), `${type}: position stays a number`);
+    assert.ok(gap < 0.35, `${type}: rose ${gap.toFixed(2)} m`);
+  }
+});
+
+test('a drop lands with an event and settles on the springs', () => {
+  const env = { ground: (x, z, c, o) => Object.assign(o, { y: 0, gx: 0, gz: 0, type: 'asphalt' }) };
+  const c = new Car(carSpec('vento'));
+  c.place(0, 1.5, 0, 0, 20);
+  c.y = 1.5;
+  for (let i = 0; i < 240; i++) c.step(1 / 120, env);
+  assert.ok(c.hits.some((h) => h.type === 'land' && h.power > 0.2));
+  assert.ok(Math.abs(c.y) < 0.02 && c.gap === 0);
+});
+
+test('the handbrake slows the car under power, a deep drift scrubs speed, opposite lock ends it gently', () => {
+  const env = { ground: (x, z, c, o) => Object.assign(o, { y: 0, gx: 0, gz: 0, type: 'asphalt' }) };
+  const run = (c, s, inp, f) => { Object.assign(c.input, { steer: 0, throttle: 0, brake: 0, handbrake: false }, inp); for (let i = 0; i < s * 120; i++) { c.step(1 / 120, env); f?.(c); } };
+  for (const id of ['retro62', 'vento', 'apex']) {
+    const a = new Car(carSpec(id));
+    a.place(0, 0, 0, 0, 25);
+    run(a, 1.5, { throttle: 1, handbrake: true });
+    assert.ok(a.speed < 21, `${id}: handbrake ${a.speed}`);
+    const b = new Car(carSpec(id));
+    b.place(0, 0, 0, 0, 25);
+    run(b, 0.45, { throttle: 1, handbrake: true, steer: -1 });
+    const v = b.speed;
+    run(b, 2.5, { throttle: 1, steer: -1 });
+    assert.ok(b.slip > 0.25 && b.speed < v + 3, `${id}: slip ${b.slip}, ${v} to ${b.speed}`);
+    let other = 0;
+    run(b, 1.2, { throttle: 1, steer: 1 }, (c) => { other = Math.min(other, c.slip); });
+    assert.ok(Math.abs(b.slip) < 0.14 && other > -0.2, `${id}: ends at ${b.slip}, swung to ${other}`);
   }
 });

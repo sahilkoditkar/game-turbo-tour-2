@@ -147,6 +147,15 @@ export class Driver {
     inp.handbrake = false;
     car.pace = this.dynamic ? clamp(this.pace, 0.9, 1.1) : 1;
 
+    // --- past the end of a stage: pull up and stay put ---
+    if (this.done) {
+      const left = path.length - p.s;
+      if (left < 12) inp.steer = 0;
+      inp.throttle = 0; inp.brake = v > 1 ? 1 : 0; inp.handbrake = v <= 1;
+      this.stuck = 0;
+      return false;
+    }
+
     // --- facing the wrong way or wedged against something ---
     if (v < 2.5) this.stuck += dt; else this.stuck = Math.max(0, this.stuck - dt * 2);
     if (this.stuck > 1.6 && this.stuck < 3.4) {

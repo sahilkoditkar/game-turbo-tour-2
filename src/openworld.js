@@ -78,6 +78,7 @@ export class WorldMode {
     this.fx = { particles: new Particles(this.scene, q.particles), skids: new Skids(this.scene, app.touchy ? 700 : 1400) };
     this.debris = new Debris(this.scene);
     this.graph = new RoadGraph(W.roads);
+    this.world._junctions(this.graph);
     this.traffic = new Traffic(this.scene, this.graph, app.engine.level === 'low' ? 10 : app.engine.level === 'medium' ? 14 : 20);
     this.line = new RouteLine(this.scene);
     this.car = new Car(carSpec(save.d.current, save.car.upg));
@@ -172,7 +173,7 @@ export class WorldMode {
     if (g === 0) {
       this.setRoute(W.HQ);
       this.hud.banner('Welcome to Pune', 'Follow the arrows to Festival HQ', 4200, 'title');
-      this.tip = touch ? 'Your car speeds up by itself. Steer on the left, brake and drift on the right.' : 'Drive with WASD or the arrow keys. Space is the handbrake.';
+      this.tip = touch ? (save.settings.autoGas ? 'Touch the screen to go. Steer on the left, brake and drift on the right.' : 'Steer on the left. Gas, brake and drift are on the right.') : 'Drive with WASD or the arrow keys. Space is the handbrake.';
     } else if (g === 1) {
       this.setRoute(W.placeById['ev-meadow']);
       this.tip = 'Your first race is at Meadow Park. Follow the arrows and drive into the ring.';
@@ -269,7 +270,7 @@ export class WorldMode {
 
     if (this.guide) {
       this.guide.update(car.x, car.z);
-      if (this.guide.left < 26 || Math.hypot(this.goal.x - car.x, this.goal.z - car.z) < 22) { hud.toast(`Arrived: <b>${this.goal.name}</b>`); this.setRoute(null); } else if (this.guide.off > 40) { this.offT += dt; if (this.offT > 1.2) this._route(); } else this.offT = 0;
+      if (Math.hypot(this.goal.x - car.x, this.goal.z - car.z) < (this.goal.r ? this.goal.r + 1 : 22) || (!this.goal.r && this.guide.left < 26)) { hud.toast(`Arrived: <b>${this.goal.name}</b>`); this.setRoute(null); } else if (this.guide.off > 40) { this.offT += dt; if (this.offT > 1.2) this._route(); } else this.offT = 0;
     }
     hud.frame++;
     if (hud.frame % 6 === 0) { this.line.update(this.guide); hud.turn(this.guide); this._around(); }
