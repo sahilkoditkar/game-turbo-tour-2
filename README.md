@@ -6,7 +6,7 @@ A 3D arcade racing game that runs entirely in the browser. Plain JavaScript modu
 
 ## Ways to play
 
-- **Play**: an open-world career on Sahya, an island 6 km across. 20 race events, 4 championships, 21 speed, drift and average-speed challenges, 40 boards to smash, tarmac, dirt, snow, sand and cobbled roads, garages, 12 cars and upgrades.
+- **Play**: an open-world career on an island 6 km across, shaped like Pune district. 20 race events, 4 championships, 21 speed, drift and average-speed challenges, 40 boards to smash, tarmac, dirt, snow, sand and cobbled roads, garages, 12 cars and upgrades.
 - **Quick Race**: any of the 20 tracks, with the laps, field and difficulty you choose.
 - **Split Screen**: two players on one keyboard (WASD and arrows) or with gamepads.
 - **Time Trial**: race the ghost of your own best lap.

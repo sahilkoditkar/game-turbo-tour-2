@@ -83,12 +83,12 @@ function paintRoad(g, w, h, o) {
   g.fillRect(0, 0, w, h);
   if (o.cobble) {
     // Rows of setts, each its own shade, with a smoother gutter down both sides.
-    const R = rng(5), rows = 48, rh = h / rows, cw = w / 25;
-    for (let j = 0; j < rows; j++) for (let i = -1; i < 25; i++) {
-      const v = R.range(-16, 16), edge = i < 1 || i > 22;
+    const R = rng(5), rows = 86, rh = h / rows, cols = 44, cw = w / cols;
+    for (let j = 0; j < rows; j++) for (let i = -1; i < cols; i++) {
+      const v = R.range(-16, 16), edge = i < 2 || i > cols - 4;
       g.fillStyle = edge ? `rgb(${120 + v},${114 + v},${106 + v})` : `rgb(${143 + v},${130 + v},${116 + v * 0.8})`;
       g.beginPath();
-      g.roundRect((i + (j % 2) / 2) * cw + 1.2, j * rh + 1.2, cw - 2.4 - R() * 1.5, rh - 2.4, 5);
+      g.roundRect((i + (j % 2) / 2) * cw + 0.8, j * rh + 0.8, cw - 1.6 - R(), rh - 1.6, 3);
       g.fill();
     }
     speckle(g, w, h, 17, 9000, 40, 220, 2, 0.14);
@@ -254,9 +254,13 @@ export const puff = () => canvasTex('puff', 64, 64, (g, w) => {
 }, { repeat: false });
 
 export const blobShadow = () => canvasTex('blob', 128, 128, (g, w) => {
-  const k = g.createRadialGradient(w / 2, w / 2, w * 0.12, w / 2, w / 2, w / 2);
-  k.addColorStop(0, 'rgba(0,0,0,.72)'); k.addColorStop(0.55, 'rgba(0,0,0,.42)'); k.addColorStop(1, 'rgba(0,0,0,0)');
-  g.fillStyle = k; g.fillRect(0, 0, w, w);
+  // Soft under the body, dark under the sills, darkest where the tyres touch.
+  for (let i = 0; i < 22; i++) { const m = w * (0.02 + i * 0.0085); g.fillStyle = 'rgba(0,0,0,.062)'; g.beginPath(); g.roundRect(m, m, w - 2 * m, w - 2 * m, w * 0.2); g.fill(); }
+  for (const x of [0.2, 0.8]) for (const y of [0.235, 0.765]) {
+    const k = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+    k.addColorStop(0, 'rgba(0,0,0,.85)'); k.addColorStop(0.5, 'rgba(0,0,0,.5)'); k.addColorStop(1, 'rgba(0,0,0,0)');
+    g.save(); g.translate(x * w, y * w); g.scale(w * 0.11, w * 0.1); g.fillStyle = k; g.fillRect(-1, -1, 2, 2); g.restore();
+  }
 }, { repeat: false });
 
 export const beamTexture = () => canvasTex('beam', 8, 128, (g, w, h) => {

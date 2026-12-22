@@ -13,6 +13,7 @@ export class CameraRig {
     this.shake = 0;
     this.dist = 5.6;
     this.y = null;
+    this.side = 0; this.into = 0;
     this.orbit = null;
     this.t = 0;
   }
@@ -59,13 +60,16 @@ export class CameraRig {
     this.dist = damp(this.dist, (far ? 6.6 : 3.2) + len * 0.68 + clamp(car.ax, -8, 10) * 0.045 + clamp(v / 80, 0, 1) * 0.7, 5, dt);
     const s = Math.sin(h), c = Math.cos(h), d = this.dist, up = far ? 2.9 : 1.92;
     const slope = clamp(car.nx * s + car.nz * c, -0.3, 0.3);
-    this.y = this.y == null ? pose.y : damp(this.y, pose.y, 16, dt);
-    cam.position.set(pose.x - s * d + jx, this.y + up - slope * d * 0.55 + jy, pose.z - c * d);
+    this.y = this.y == null ? pose.y : damp(this.y, pose.y, 12, dt);
+    // The camera swings a little wide of the car and looks into the bend.
+    this.side = damp(this.side, back ? 0 : clamp(-car.ay * 0.03, -0.5, 0.5), 3.5, dt);
+    this.into = damp(this.into, back ? 0 : clamp(car.r * 1.5, -0.95, 0.95) * clamp(v / 14, 0, 1), 4, dt);
+    cam.position.set(pose.x - s * d + c * this.side + jx, this.y + up - slope * d * 0.55 + jy, pose.z - c * d - s * this.side);
     if (heightAt) cam.position.y = Math.max(cam.position.y, heightAt(cam.position.x, cam.position.z) + 0.75);
     const look = back ? -4 : 5;
-    cam.lookAt(pose.x + s * look * (back ? -1 : 1), this.y + 0.92 + slope * 3.6, pose.z + c * look * (back ? -1 : 1));
+    cam.lookAt(pose.x + s * look * (back ? -1 : 1) + c * this.into, this.y + 0.92 + slope * 3.6, pose.z + c * look * (back ? -1 : 1) - s * this.into);
     if (!back) cam.rotateZ(clamp(-car.ay * 0.0011, -0.025, 0.025));
-    this._fov((far ? 56 : 60) + clamp(v / 85, 0, 1) * 17 + (narrow ? -8 : 0), dt);
+    this._fov((far ? 56 : 60) + clamp(v / 85, 0, 1) * 17 + clamp(car.ax, -4, 9) * 0.6 + (narrow ? -8 : 0), dt);
     return cam;
   }
 

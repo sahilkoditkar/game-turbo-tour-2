@@ -131,9 +131,8 @@ export class Driver {
     const ang = wrapAngle(Math.atan2(tgt.x - car.x, tgt.z - car.z) - car.h);
     const ld = Math.hypot(tgt.x - car.x, tgt.z - car.z);
     const curve = (2 * Math.sin(ang)) / Math.max(4, ld);
-    const max = car.maxSteer(v, this.surfGrip);
     const inp = car.input;
-    let steer = -Math.atan(car.spec.wb * curve) / max;
+    let steer = car.steerFor(curve, v, this.surfGrip);
     if (Math.abs(ang) > 1.6) steer = -Math.sign(ang);
     // Catch the car when a hit has knocked it sideways.
     if (Math.abs(car.slip) > 0.15 && car.speed > 8) steer += car.slip * 1.6;
@@ -147,6 +146,15 @@ export class Driver {
     if (Math.abs(p.lat) > path.hw + 1 && v > 16) inp.throttle = Math.min(inp.throttle, 0.6);
     inp.handbrake = false;
     car.pace = this.dynamic ? clamp(this.pace, 0.9, 1.1) : 1;
+
+    // --- past the end of a stage: pull up and stay put ---
+    if (this.done) {
+      const left = path.length - p.s;
+      if (left < 12) inp.steer = 0;
+      inp.throttle = 0; inp.brake = v > 1 ? 1 : 0; inp.handbrake = v <= 1;
+      this.stuck = 0;
+      return false;
+    }
 
     // --- facing the wrong way or wedged against something ---
     if (v < 2.5) this.stuck += dt; else this.stuck = Math.max(0, this.stuck - dt * 2);

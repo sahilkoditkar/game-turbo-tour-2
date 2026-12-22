@@ -264,7 +264,9 @@ input[type=range]::-moz-range-thumb { width: 18px; height: 32px; background: var
 .prompt:not([hidden]) ~ .x, .hud:has(.prompt:not([hidden])) .task p { display: none; }
 
 /* ---- touch controls ---- */
-.touch-on .gauge { right: 50%; bottom: calc(var(--b) - 4px); transform: translateX(50%); width: 96px; }
+/* Clear of the car: beside the pedals, or above them when there is a gas pedal too. */
+.touch-on .gauge { right: calc(var(--r) + 212px); bottom: calc(var(--b) - 2px); width: 88px; }
+.touch-on:has(.touch:not(.auto)) .gauge { right: var(--r); bottom: calc(var(--b) + 152px); }
 .touch-on .gauge b { font-size: 33px; inset: 30% 0 auto; } .touch-on .gauge i { font-size: 12px; } .touch-on .gauge em { font-size: 15px; }
 .touch-on .mini { bottom: auto; top: calc(var(--t) + 2px); left: calc(var(--l) + 2px); width: 98px; height: 98px; margin: 0; }
 .touch-on .h-main { left: calc(var(--l) + 116px); }

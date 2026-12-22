@@ -112,9 +112,9 @@ export class Sky {
       this.sun.castShadow = true;
       this.sun.shadow.mapSize.set(engine.q.shadow, engine.q.shadow);
       const c = this.sun.shadow.camera;
-      c.left = c.bottom = -this.span; c.right = c.top = this.span; c.near = 10; c.far = 520;
-      this.sun.shadow.bias = -0.0006;
-      this.sun.shadow.normalBias = 0.06;
+      c.left = c.bottom = -this.span; c.right = c.top = this.span; c.near = 60; c.far = 420;
+      this.sun.shadow.bias = -0.00012; // a few centimetres: more than that lifts shadows off whatever casts them
+      this.sun.shadow.normalBias = 0.035;
     }
     this.engine = engine;
     this.apply();
