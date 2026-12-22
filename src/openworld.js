@@ -181,7 +181,7 @@ export class WorldMode {
       this.setRoute(W.placeById['ch-rookie']);
       this.tip = `The Rookie Cup is open. ${touch ? 'Tap the map button' : 'Press M'} to pick anywhere else to go.`;
     } else this.tip = null;
-    this.tipT = 11;
+    this.tipT = g === 0 ? 15.5 : 11; // seconds; the first tip waits for the welcome banner to go
   }
 
   // --- GPS -----------------------------------------------------------------------------------------
@@ -301,7 +301,7 @@ export class WorldMode {
     const reg = W.regionAt(car.x, car.z);
     if (reg !== this.region) { this.region = reg; }
     hud.status(REGIONS[reg].name);
-    if (!this.ch.active) hud.taskHtml(this.tip ? `<p>${this.tip}</p>` : null);
+    if (!this.ch.active) hud.taskHtml(this.tip && this.tipT < 11 ? `<p>${this.tip}</p>` : null);
   }
 
   _promptHtml(p) {
