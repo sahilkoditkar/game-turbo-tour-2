@@ -1,0 +1,11 @@
+{
+  "name": "turbo-tour",
+  "version": "1.0.0",
+  "private": true,
+  "description": "3D arcade racing game that runs entirely in the browser",
+  "type": "module",
+  "scripts": {
+    "start": "python3 -m http.server 8000",
+    "test": "node --test \"tests/*.test.js\""
+  }
+}
