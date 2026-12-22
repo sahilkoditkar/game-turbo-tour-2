@@ -45,7 +45,7 @@ const freshSave = () => ({
 
 const freshSettings = () => ({
   quality: 'auto', master: 0.8, music: 0.45, sfx: 0.9, units: 'kmh', touch: 'slide', autoGas: true,
-  tiltSens: 1, camera: 0, routeLine: true, assist: true,
+  tiltSens: 1, camera: 0, routeLine: true, assist: null, // assist: null = on for touch, off otherwise
 });
 
 class Save {
