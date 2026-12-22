@@ -144,7 +144,7 @@ export class TrackScene {
   }
 
   _road() {
-    const { path, def, env } = this, hw = path.hw, kind = def.surface === 'dirt' ? 'dirt' : def.stage ? 'coast' : 'track';
+    const { path, def, env } = this, hw = path.hw, kind = { dirt: 'dirt', packed: 'snow' }[def.surface] || (def.stage ? 'coast' : 'track');
     const L = LOOK[def.region], vc = rgb(def.wall === 'city' ? '#6d6f73' : L.verge);
     const vergeCol = (x, z) => { const v = 0.9 + 0.22 * fbm(x / 17, z / 17, 2); return [vc[0] * v, vc[1] * v, vc[2] * v]; };
     // Road and verges share one mesh, cut into pieces so whatever is out of view is skipped.

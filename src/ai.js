@@ -1,6 +1,6 @@
 // Computer drivers: a racing line, a braking plan for it, and a driver that follows both.
 import { clamp, clamp01, lerp, wrapAngle, damp, approach } from './util.js';
-import { G } from './car.js';
+import { G, SURFACE } from './car.js';
 
 const lines = new WeakMap();
 
@@ -68,7 +68,7 @@ export class Driver {
     this.env = env;
     this.path = env.path;
     this.line = RacingLine.for(env.path);
-    this.surfGrip = env.def.surface === 'dirt' ? lerp(0.78, 1, car.spec.rally * 0.72) : 1;
+    this.surfGrip = env.def.surface === 'asphalt' ? 1 : lerp(SURFACE[env.def.surface].grip, 1, car.spec.rally * 0.72);
     this.v = this.line.profile(car.spec, this.surfGrip);
     this.skill = opts.skill;
     this.dynamic = !!opts.dynamic;

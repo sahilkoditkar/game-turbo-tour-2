@@ -96,8 +96,8 @@ const finish = (sim, max = 600) => {
   return contacts;
 };
 
-test('a full field races cleanly on tight, fast and dirt tracks', () => {
-  for (const [id, laps] of [['monte', 2], ['monza', 1], ['st-timber', 1], ['neon', 1]]) {
+test('a full field races cleanly on tight, fast, dirt and snow tracks', () => {
+  for (const [id, laps] of [['monte', 2], ['monza', 1], ['st-timber', 1], ['neon', 1], ['canyon', 1], ['st-summit', 1]]) {
     const sim = new RaceSim({ track: TRACK[id], laps, entries: field(10) });
     const c = finish(sim);
     assert.ok(sim.cars.every((x) => x.finished), `${id}: all finish`);

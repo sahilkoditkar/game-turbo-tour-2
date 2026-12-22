@@ -1,6 +1,6 @@
 // Menus: main menu, race setup, garages, events, championships, results, pause and settings.
 import { CARS, CAR, PAINTS, UPGRADES, MAX_UPGRADE, upgradeCost, carSpec, rating, noUpgrades, DIFFICULTY, EVENT, CHAMPS, CHAMP_POINTS, prizeFor, REGIONS } from './data.js';
-import { TRACKS, TRACK, trackSVG } from './trackdefs.js';
+import { TRACKS, TRACK, SURFACE_NAME, trackSVG } from './trackdefs.js';
 import { save, levelInfo } from './save.js';
 import { audio } from './audio.js';
 import { TOUCH_LAYOUTS, TouchControls } from './touch.js';
@@ -140,7 +140,7 @@ export class UI {
     const row = (k, v) => `<tr><td>${k.split(' ').map((x) => `<kbd>${x.replace('_', ' ')}</kbd>`).join('')}</td><td>${v}</td></tr>`;
     this.push({ cls: 'panel', html: () => `${this.head('How to play')}<div class="scroll body cols"><section><h3>Keyboard</h3><table>${row('W A S D', 'Drive (or the arrow keys)')}${row('Space', 'Handbrake: hold it into a corner to drift')}${row('Enter', 'Enter an event or garage')}${row('M', 'Map')}${row('C', 'Change camera')}${row('B', 'Look back')}${row('R', 'Back on the road')}${row('Esc', 'Pause')}</table></section>
       <section><h3>Gamepad</h3><table>${row('RT LT', 'Accelerate, brake')}${row('A', 'Handbrake')}${row('X', 'Enter an event or garage')}${row('Y', 'Camera')}${row('LB', 'Look back')}${row('Back', 'Map')}</table><h3>Split screen</h3><p>Player 1 drives with WASD and Space. Player 2 uses the arrow keys and right Shift. One gamepad goes to player 2; with two, each player gets one.</p></section>
-      <section><h3>Phone</h3><p>Pick one of four steering layouts in Settings: slide, wheel, tilt or buttons. The car accelerates by itself unless you turn that off.</p><h3>Drifting</h3><p>Tap the handbrake as you turn in, then steer into the slide and stay on the gas. Let go to straighten up.</p><h3>The map</h3><p>Sahya is Pune district at 1:32: its outline, its rivers and its city. Outline: DataMeet India community (CC BY 2.5 IN, city wards MIT). Rivers and lakes: © OpenStreetMap contributors (ODbL).</p></section></div>` });
+      <section><h3>Phone</h3><p>Pick one of four steering layouts in Settings: slide, wheel, tilt or buttons. The car accelerates by itself unless you turn that off.</p><h3>Drifting</h3><p>Tap the handbrake as you turn in, then steer into the slide and stay on the gas. Let go to straighten up.</p><h3>Road surfaces</h3><p>Dirt, sand and packed snow are slower and slide more. The two rally cars, Rally Fox and Gravel King, lose the least.</p><h3>The map</h3><p>Sahya is Pune district at 1:32: its outline, its rivers and its city. Outline: DataMeet India community (CC BY 2.5 IN, city wards MIT). Rivers and lakes: © OpenStreetMap contributors (ODbL).</p></section></div>` });
   }
 
   // --- quick race, split screen, time trial --------------------------------------------------------
@@ -157,7 +157,7 @@ export class UI {
       html: () => {
         const t = TRACK[S.track], best = save.bestTrackTime(t.id), mine = save.bestTime(t.id, S.car);
         return `${this.head(name)}<div class="tracks scroll">${TRACKS.map((q) => `<button class="track ${q.id === S.track ? 'on' : ''}" data-a="track" data-v="${q.id}" style="--rc:${REGIONS[q.region].color}">${svg(q, 130, 78, 9)}<b>${q.name}</b></button>`).join('')}</div>
-        <aside class="scroll"><div class="tinfo"><h3>${t.name}</h3><p>${kmText(t)}${t.stage ? ' point-to-point stage' : ''} · ${REGIONS[t.region].name}${t.like ? `<br>Inspired by ${t.like}` : ''}${t.surface === 'dirt' ? '<br>Loose surface' : ''}</p></div>
+        <aside class="scroll"><div class="tinfo"><h3>${t.name}</h3><p>${kmText(t)}${t.stage ? ' point-to-point stage' : ''} · ${REGIONS[t.region].name}${t.like ? `<br>Inspired by ${t.like}` : ''}${SURFACE_NAME[t.surface] ? `<br>${SURFACE_NAME[t.surface]}` : ''}</p></div>
         ${kind === 'split' ? carBtn('car', 'Player 1') + carBtn('car2', 'Player 2') : carBtn('car', 'Car')}
         ${kind === 'trial' ? `<div class="opt"><label>Your best in this car</label><b class="time">${fmtTime(mine)}</b></div>${best && best.car !== S.car ? `<div class="opt"><label>Fastest: ${CAR[best.car].name}</label><b class="time">${fmtTime(best.time)}</b></div>` : ''}<p class="dim">${mine ? 'Your ghost is waiting on the track.' : 'Set a lap and it becomes your ghost.'}</p>` : `${t.stage ? '' : stepper('Laps', 'laps', 1, 10)}${stepper('Cars on the grid', 'field', minField, 12)}
         <div class="opt"><label>Difficulty</label><div class="seg">${Object.entries(DIFFICULTY).map(([k, d]) => `<button data-a="diff" data-v="${k}" class="${S.diff === k ? 'on' : ''}">${d.name}</button>`).join('')}</div>${S.diff === 'dynamic' ? '<p class="dim">Rivals adjust their pace to stay close to you.</p>' : ''}</div>`}
@@ -237,7 +237,7 @@ export class UI {
     const e = EVENT[id], t = TRACK[e.track], best = save.d.events[id];
     this.push({
       cls: 'card-screen', back: close,
-      html: () => `<div class="card"><div class="art" style="--rc:${REGIONS[t.region].color}">${svg(t, 300, 200, 18)}</div><div class="txt"><h2>${t.name}</h2><p>${t.stage ? `Point-to-point stage, ${kmText(t)}` : `${e.laps} laps of ${kmText(t)}`}${t.like ? `, inspired by ${t.like}` : ''}${t.surface === 'dirt' ? '. Loose surface: rally cars do well here' : ''}</p>
+      html: () => `<div class="card"><div class="art" style="--rc:${REGIONS[t.region].color}">${svg(t, 300, 200, 18)}</div><div class="txt"><h2>${t.name}</h2><p>${t.stage ? `Point-to-point stage, ${kmText(t)}` : `${e.laps} laps of ${kmText(t)}`}${t.like ? `, inspired by ${t.like}` : ''}${SURFACE_NAME[t.surface] ? `. ${SURFACE_NAME[t.surface]}: rally cars do well here` : ''}</p>
         <ul class="prizes">${[1, 2, 3].map((p) => `<li><i>${ordinal(p)}</i>${cr(prizeFor(e.purse, p))}</li>`).join('')}</ul><p class="dim">${e.field} cars, matched to your ${CAR[save.d.current].name}.${best ? ` Your best finish: ${ordinal(best)}.` : ''}</p>
         <div class="row">${this.b('go', 'Start race', { hot: true })}${this.b('back', 'Not now')}</div></div></div>`,
       on: { go: this.ok(start) },

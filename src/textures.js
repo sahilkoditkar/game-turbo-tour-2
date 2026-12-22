@@ -60,6 +60,9 @@ const ROAD = {
   lane: { base: '#66625c', edge: '#d8d2c2', edgeW: 0, lanes: [[0.5, 'dash']], worn: true },
   street: { base: '#4f5157', edge: '#d8d8d4', edgeW: 0, lanes: [[0.49, 'line', '#e8b93a'], [0.51, 'line', '#e8b93a']] },
   dirt: { dirt: true, base: '#a2805a' },
+  snow: { dirt: true, base: '#cfd9e0', rut: '92,116,136', chips: ['rgba(120,140,156,.3)', 'rgba(255,255,255,.7)'] },
+  sand: { dirt: true, base: '#dcb87c', rut: '120,82,40', chips: ['rgba(140,98,52,.3)', 'rgba(255,232,186,.5)'] },
+  cobble: { cobble: true, base: '#5d5650' },
   plain: { base: '#57585c', edgeW: 0 },
 };
 export const ROAD_U0 = 0.1, ROAD_U1 = 0.9; // the margins outside are plain, for verges in the same mesh
@@ -78,17 +81,30 @@ export const roadTexture = (kind) => canvasTex('road-' + kind, 640, 1024, (g, W,
 function paintRoad(g, w, h, o) {
   g.fillStyle = o.base;
   g.fillRect(0, 0, w, h);
+  if (o.cobble) {
+    // Rows of setts, each its own shade, with a smoother gutter down both sides.
+    const R = rng(5), rows = 48, rh = h / rows, cw = w / 25;
+    for (let j = 0; j < rows; j++) for (let i = -1; i < 25; i++) {
+      const v = R.range(-16, 16), edge = i < 1 || i > 22;
+      g.fillStyle = edge ? `rgb(${120 + v},${114 + v},${106 + v})` : `rgb(${143 + v},${130 + v},${116 + v * 0.8})`;
+      g.beginPath();
+      g.roundRect((i + (j % 2) / 2) * cw + 1.2, j * rh + 1.2, cw - 2.4 - R() * 1.5, rh - 2.4, 5);
+      g.fill();
+    }
+    speckle(g, w, h, 17, 9000, 40, 220, 2, 0.14);
+    return;
+  }
   if (o.dirt) {
-    const R = rng(3);
+    const R = rng(3), rut = o.rut || '70,48,28', chips = o.chips || ['rgba(60,42,26,.35)', 'rgba(224,200,160,.4)'];
     speckle(g, w, h, 11, 16000, 60, 235, 4, 0.16);
     for (const x of [0.27, 0.73]) {
       const k = g.createLinearGradient((x - 0.13) * w, 0, (x + 0.13) * w, 0);
-      k.addColorStop(0, 'rgba(70,48,28,0)'); k.addColorStop(0.5, 'rgba(70,48,28,.42)'); k.addColorStop(1, 'rgba(70,48,28,0)');
+      k.addColorStop(0, `rgba(${rut},0)`); k.addColorStop(0.5, `rgba(${rut},.42)`); k.addColorStop(1, `rgba(${rut},0)`);
       g.fillStyle = k;
       g.fillRect((x - 0.13) * w, 0, 0.26 * w, h);
     }
     for (let i = 0; i < 400; i++) {
-      g.fillStyle = R() < 0.5 ? 'rgba(60,42,26,.35)' : 'rgba(224,200,160,.4)';
+      g.fillStyle = R() < 0.5 ? chips[0] : chips[1];
       g.beginPath();
       g.ellipse(R() * w, R() * h, R.range(1, 5), R.range(1, 4), 0, 0, 7);
       g.fill();

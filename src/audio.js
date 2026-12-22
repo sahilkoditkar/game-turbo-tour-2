@@ -103,12 +103,12 @@ class Audio {
         out.gain.setTargetAtTime((own ? 0.2 : 0.17) * (0.42 + load * 0.4 + car.rpm * 0.3) * fall, t, 0.05);
         pan?.pan.setTargetAtTime(clamp(side, -0.9, 0.9), t, 0.05);
         if (!own) return;
-        const v = car.speed, ground = car.gap < 0.12, loose = car.surface !== 'asphalt' && car.surface !== 'kerb';
+        const v = car.speed, ground = car.gap < 0.12, loose = car.surface !== 'asphalt' && car.surface !== 'kerb' && car.surface !== 'cobble';
         const slip = ground && !loose ? clamp01(Math.max((Math.abs(car.slip) - 0.1) * 3, car.under * 0.55, car.input.brake > 0.95 && v > 14 ? 0.25 : 0)) * clamp01(v / 9) : 0;
         skid.g.gain.setTargetAtTime(slip * 0.34, t, 0.05); skid.b.frequency.setTargetAtTime(880 + v * 7 + slip * 260, t, 0.05);
         wind.g.gain.setTargetAtTime(clamp01(v / 85) ** 2 * 0.3, t, 0.1); wind.b.frequency.setTargetAtTime(300 + v * 14, t, 0.1);
-        const rumble = ground ? (loose ? clamp01(v / 28) * 0.5 : car.surface === 'kerb' ? 0.55 : clamp01(v / 70) * 0.1) : 0;
-        air.g.gain.setTargetAtTime(rumble, t, 0.04); air.b.frequency.setTargetAtTime(car.surface === 'kerb' ? 90 + v * 1.6 : 200 + v * 5, t, 0.05);
+        const rumble = ground ? (loose ? clamp01(v / 28) * 0.5 : car.surface === 'kerb' ? 0.55 : car.surface === 'cobble' ? clamp01(v / 14) * 0.38 : clamp01(v / 70) * 0.1) : 0;
+        air.g.gain.setTargetAtTime(rumble, t, 0.04); air.b.frequency.setTargetAtTime(car.surface === 'kerb' || car.surface === 'cobble' ? 90 + v * 1.6 : 200 + v * 5, t, 0.05);
       },
       quiet: () => { const t = c.currentTime; out.gain.setTargetAtTime(0, t, 0.05); for (const n of noises) if (n.gain) n.gain.setTargetAtTime(0, t, 0.05); },
       stop: () => { const t = c.currentTime + 0.15; e.quiet(); for (const { o } of oscs) o.stop(t); for (const n of noises) n.stop?.(t); this.engines.delete(e); setTimeout(() => { out.disconnect(); pan?.disconnect(); }, 400); },

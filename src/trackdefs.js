@@ -29,7 +29,7 @@ export const TRACKS = [
     pts: [[0, 0], [500, 0, 90], [600, -160, 70], [780, -120, 60], [800, 160, 90], [560, 260, 45], [600, 420, 45], [300, 480, 110], [60, 300, 80], [-200, 420, 90], [-460, 260, 110], [-400, 0, 90]], elev: roll(5, 400, 6) },
   { id: 'neon', name: 'Neon District', region: 'city', sky: 'night', len: 2900, width: 14, laps: 3, seed: 7, wall: 'city',
     pts: [[0, 0], [360, 0, 22], [360, -180, 22], [540, -180, 22], [540, 180, 22], [360, 180, 22], [360, 330, 24], [60, 330, 20], [60, 200, 20], [-160, 200, 22], [-160, 330, 22], [-380, 330, 26], [-380, 0, 24]], elev: roll(0.8, 300, 7) },
-  { id: 'canyon', name: 'Canyon Twist', region: 'desert', sky: 'sunset', len: 3700, width: 13, laps: 2, seed: 8,
+  { id: 'canyon', name: 'Canyon Twist', region: 'desert', sky: 'sunset', len: 3700, width: 13, laps: 2, seed: 8, surface: 'dirt',
     pts: [[0, 0], [260, 0, 40], [330, -180, 45], [520, -200, 40], [570, -20, 40], [430, 90, 34], [520, 230, 45], [760, 180, 60], [860, 380, 60], [620, 480, 60], [380, 380, 40], [300, 540, 50], [60, 560, 45], [20, 330, 38], [-150, 240, 40], [-260, 420, 50], [-460, 360, 60], [-450, 60, 60], [-250, 0, 60]], elev: roll(18, 380, 8) },
   // ---- inspired by real circuits ----
   { id: 'monza', name: 'Royal Park', like: 'Monza', region: 'meadow', sky: 'day', len: 4800, width: 14, laps: 2, seed: 9,
@@ -56,7 +56,7 @@ export const TRACKS = [
     gen: { n: 24, amp: 210, wave: 0.9, jitter: 70, r: [70, 170] }, elev: roll(12, 600, 21) },
   { id: 'st-timber', name: 'Timber Trail', stage: true, region: 'forest', sky: 'overcast', len: 7000, width: 10, seed: 22, surface: 'dirt',
     gen: { n: 32, amp: 240, wave: 1.1, jitter: 80, r: [45, 120] }, elev: roll(30, 620, 22) },
-  { id: 'st-summit', name: 'Summit Climb', stage: true, region: 'alpine', sky: 'day', len: 8000, width: 11, seed: 23, surface: 'asphalt',
+  { id: 'st-summit', name: 'Summit Climb', stage: true, region: 'alpine', sky: 'day', len: 8000, width: 11, seed: 23, surface: 'packed',
     pts: [[0, 0], [260, -60, 90], [430, -240, 80], [700, -250, 90], [880, -420, 80], [760, -640, 70], [300, -700, 26], [320, -790, 26], [820, -830, 26], [840, -925, 26], [280, -960, 26], [290, -1060, 26], [900, -1100, 90], [1080, -1330, 80], [900, -1520, 70], [380, -1500, 27], [390, -1610, 27], [940, -1680, 27], [930, -1780, 27], [420, -1800, 60], [280, -2050, 90], [520, -2260, 90], [860, -2200, 80], [1100, -2400, 90], [1010, -2680, 100], [1150, -2900]],
     elev: (x, z) => -z * 0.075 + 7 * noise2(x / 400 + 4, z / 400) },
   { id: 'st-desert', name: 'Mesa Crossing', stage: true, region: 'desert', sky: 'sunset', len: 10000, width: 13, seed: 24, surface: 'asphalt',
@@ -71,6 +71,9 @@ function stagePoints({ n, amp, wave, jitter, r }, seed) {
   }
   return pts;
 }
+
+/** What to call the loose surfaces. */
+export const SURFACE_NAME = { dirt: 'Dirt', packed: 'Packed snow' };
 
 for (const t of TRACKS) {
   t.surface ||= 'asphalt';

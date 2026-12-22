@@ -153,7 +153,7 @@ export class MapScreen {
 
     strokeWater(g, '#4aa7bd', 2 / s);
     strokeRoads(g, (r) => min(r.path.width + 8, { highway: 6, coast: 5, lane: 4, street: 3, dirt: 3 }[r.kind]), () => 'rgba(23,25,31,.75)');
-    strokeRoads(g, (r) => min(r.path.width, { highway: 4, coast: 3, lane: 2.2, street: 1.5, dirt: 1.4 }[r.kind]), (r) => ({ highway: '#ffc83d', coast: '#fff4e0', dirt: '#c9a06a' })[r.kind] || '#fff4e0');
+    strokeRoads(g, (r) => min(r.path.width, { highway: 4, coast: 3, lane: 2.2, street: 1.5, dirt: 1.4 }[r.kind]), (r) => ({ highway: '#ffc83d', coast: '#fff4e0', dirt: '#c9a06a', snow: '#a9dcf7', sand: '#ecc682', cobble: '#e3bfa6' })[r.top] || '#fff4e0');
     if (m.guide) {
       g.beginPath();
       for (const p of m.guide.route.pts.slice(Math.max(0, m.guide.i - 1))) g.lineTo(p[0], p[2]);

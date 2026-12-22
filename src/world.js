@@ -120,12 +120,12 @@ export class World {
     };
     const order = { dirt: 0, lane: 1, street: 2, coast: 3, highway: 4 }, mats = {};
     for (const r of W.roads) {
-      mats[r.kind] ||= roadMaterial(r.kind, order[r.kind]);
+      const mat = (mats[r.kind + r.top] ||= roadMaterial(r.top, order[r.kind]));
       const p = r.path, end = p.closed ? p.n : p.n - 1;
       // Bridges have no grass verge.
       const cols = roadCols(p.hw, VERGE).map(([lat, ...c]) => [Math.abs(lat) > p.hw ? (i) => (r.onBridge[i] ? Math.sign(lat) * Math.min(Math.abs(lat), p.hw + 0.4) : lat) : lat, ...c]);
       for (let a = 0; a < end; a += 48) {
-        const m = new THREE.Mesh(ribbon(p, cols, { from: a, to: Math.min(end, a + 48), lift: 0.02 + order[r.kind] * 0.012, color: verge }), mats[r.kind]);
+        const m = new THREE.Mesh(ribbon(p, cols, { from: a, to: Math.min(end, a + 48), lift: 0.02 + order[r.kind] * 0.012, color: verge }), mat);
         m.receiveShadow = true;
         m.matrixAutoUpdate = false;
         this.scene.add(m);
@@ -223,8 +223,20 @@ export class World {
   }
 
   _city() {
-    const R = rng(99), bl = new Buildings(), B = W.buildings;
+    const R = rng(99), bl = new Buildings(), B = W.buildings, s = this.solid;
     for (const l of W.lots) this._slab(l.pts, 0.14, l.green ? '#7fa04a' : '#b9b7b0', '#a5a39c');
+    for (const p of W.parks) {
+      const ring = (r) => Array.from({ length: 20 }, (_, i) => [p.x + Math.cos(i * 0.31416) * r, p.z + Math.sin(i * 0.31416) * r]);
+      this._slab(ring(p.r + 3), 0.2, '#d9cfb4', '#c9bfa4');
+      for (const [ax, az, bx, bz] of p.paths) {
+        const d = Math.hypot(bx - ax, bz - az), u = ((bz - az) / d) * 1.5, v = (-(bx - ax) / d) * 1.5;
+        this._slab([[ax + u, az + v], [bx + u, bz + v], [bx - u, bz - v], [ax - u, az - v]], 0.18, '#d9cfb4', '#c9bfa4');
+      }
+      const y = W.base(p.x, p.z) + 0.1;
+      s.at(p.x, y, p.z).cyl(0, -0.6, 0, p.r, p.r, 1.4, 20, '#cfc9ba', { capColor: '#57a5bf' });
+      s.cyl(0, 0.8, 0, 1.3, 0.6, 2.2, 10, '#d9d3c4').cyl(0, 2.8, 0, 0.7, 2.4, 0.5, 12, '#d9d3c4', { capColor: '#8fd0e2' }).cyl(0, 3.3, 0, 0.35, 0.1, 1.5, 8, '#dff3f8');
+      this._circle(p.x, p.z, p.r);
+    }
     for (let i = 0; i < B.length; i += 7) bl.add(B[i], W.base(B[i], B[i + 1]) + 0.1, B[i + 1], B[i + 2], B[i + 3], B[i + 5], B[i + 4], B[i + 6], R);
     for (const b of bl.colliders) this.col.add({ box: b, x: b.x, z: b.z }, Math.hypot(b.hx, b.hz) + 3);
     this.scene.add(bl.build());
@@ -445,6 +457,7 @@ export class World {
       if (inCity(px, pz, 8)) {
         // Green spaces, riverbanks and courtyards.
         const l = W.lotAt(px, pz), at = this.col.at(px, pz);
+        if (l?.green && W.parkPaved(px, pz, 1.5)) continue;
         if (roll < (l && !l.green ? 0.3 : 0.5) && !at?.some((c) => c.box && Math.hypot(c.x - px, c.z - pz) < Math.hypot(c.box.hx, c.box.hz) + 2.5)) add(kindRoll < 0.75 ? 'leafy' : 'poplar', px, pz, size * 0.85);
         continue;
       }
@@ -499,7 +512,7 @@ export class World {
     out.y = this.height(x, z, n, under);
     const e = 1.6, t = this.terrain, b = W.base, onRoad = n.road && n.edge < 0.2 && !under, lot = !onRoad && inCity(x, z, 4) ? W.lotAt(x, z) : null, pad = !onRoad && !lot && W.padAt(x, z);
     if ((n.road && n.edge < (bridge ? 0.4 : 2) && !under) || lot || pad) {
-      out.type = pad ? 'asphalt' : lot ? (lot.green ? 'grass' : 'asphalt') : n.edge > 0.2 && !bridge ? this._off(x, z) : n.road.kind === 'dirt' ? 'dirt' : 'asphalt';
+      out.type = pad ? 'asphalt' : lot ? (lot.green ? 'grass' : 'asphalt') : n.edge > 0.2 && !bridge ? this._off(x, z) : n.road.surface;
       out.gx = (b(x + e, z) - b(x - e, z)) / (2 * e);
       out.gz = (b(x, z + e) - b(x, z - e)) / (2 * e);
     } else {

@@ -200,7 +200,7 @@ class App {
     const t = TRACK[S.track], d = DIFFICULTY[S.diff], humans = kind === 'split' ? 2 : 1;
     const me = [{ spec: carSpec(S.car), name: humans > 1 ? 'Player 1' : 'You', human: 0, color: CAR[S.car].color }];
     if (humans > 1) me.push({ spec: carSpec(S.car2), name: 'Player 2', human: 1, color: S.car2 === S.car ? '#19c2b0' : CAR[S.car2].color });
-    const rivals = kind === 'trial' ? [] : makeRivals({ carId: S.car, upg: noUpgrades(), count: Math.max(0, S.field - humans), skill: d.skill, dynamic: !!d.dynamic, dirt: t.surface === 'dirt' });
+    const rivals = kind === 'trial' ? [] : makeRivals({ carId: S.car, upg: noUpgrades(), count: Math.max(0, S.field - humans), skill: d.skill, dynamic: !!d.dynamic, dirt: t.surface !== 'asphalt' });
     const run = () => this._race({
       track: t, laps: S.laps, kind, entries: [...rivals, ...me], title: kind === 'trial' ? CAR[S.car].name : t.stage ? 'Stage' : `${S.laps} ${S.laps === 1 ? 'lap' : 'laps'}`,
       restart: run, quit: () => this.toMenu(), quitLabel: 'Quit to menu',
@@ -285,7 +285,7 @@ class App {
       const upg = save.car.upg, car = save.d.current;
       return this._race({
         track: t, laps: e.laps, kind: 'race', title: t.stage ? 'Stage' : `${e.laps} laps`,
-        entries: [...makeRivals({ carId: car, upg, count: e.field - 1, skill: 0.95, dynamic: true, dirt: t.surface === 'dirt' }), { spec: carSpec(car, upg), name: 'You', human: 0, color: save.car.color }],
+        entries: [...makeRivals({ carId: car, upg, count: e.field - 1, skill: 0.95, dynamic: true, dirt: t.surface !== 'asphalt' }), { spec: carSpec(car, upg), name: 'You', human: 0, color: save.car.color }],
         restart: start, quit: () => this._backToWorld(), quitLabel: 'Leave the race',
         onDone: (rows) => {
           const pos = rows.find((r) => r.human === 0).pos, prize = prizeFor(e.purse, pos), xp = xpFor(pos), best = save.d.events[id], lv = save.level;
@@ -314,7 +314,7 @@ class App {
   _champRound() {
     const run = save.d.champRun, c = CHAMPS.find((q) => q.id === run.id), [tid, laps] = c.races[run.round], t = TRACK[tid], car = save.d.current, upg = save.car.upg;
     // The same seed every round keeps the same drivers in the same cars.
-    const rivals = makeRivals({ carId: car, upg, count: c.field - 1, skill: c.skill, seed: run.seed ^ hashString(c.id) % 9999, dirt: t.surface === 'dirt' });
+    const rivals = makeRivals({ carId: car, upg, count: c.field - 1, skill: c.skill, seed: run.seed ^ hashString(c.id) % 9999, dirt: t.surface !== 'asphalt' });
     const start = () => this._race({
       track: t, laps, kind: 'race', title: `${c.name}, round ${run.round + 1} of ${c.races.length}`,
       entries: [...rivals, { spec: carSpec(car, upg), name: 'You', human: 0, color: save.car.color }],

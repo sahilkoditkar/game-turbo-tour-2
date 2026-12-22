@@ -59,7 +59,16 @@ const bilinear = (g, x, z) => {
 const coastGrid = outlineGrid([PUNE.COAST]), coastSoft = blur(coastGrid, 5), cityGrid = outlineGrid([PUNE.CITY]);
 
 /** Metres inland from the shore (negative at sea). */
-export const inland = (x, z) => bilinear(coastGrid, x, z) + 5 * noise2(x / 31, z / 31 + 7);
+export function inland(x, z) {
+  let e = bilinear(coastGrid, x, z) + 5 * noise2(x / 31, z / 31 + 7);
+  if (e < -60) for (const [ix, iz, r] of ISLETS) {
+    const d = Math.hypot(x - ix, z - iz);
+    if (d < r + 200) e = Math.max(e, r - d + 0.3 * r * noise2(x / 60, z / 60 + ix));
+  }
+  return e;
+}
+/** Small islands off the shore: x, z and radius. */
+export const ISLETS = [[-2700, -2150, 120], [-2920, -1960, 70], [-300, -2850, 130], [640, -1720, 95], [1500, -700, 150], [1720, -520, 75], [2250, 300, 110], [300, 2650, 135], [-250, 2500, 70], [-2700, 1950, 140], [-2480, 2180, 75]];
 /** Metres to the edge of the city: negative inside, positive outside. */
 export const cityDist = (x, z) => -bilinear(cityGrid, x, z);
 
@@ -255,7 +264,8 @@ export function waterAt(x, z, out = {}) {
 const _rn = {}, _w = {};
 
 /*
- * kind     highway | coast | lane | street | dirt
+ * kind     highway | coast | lane | street | dirt: how wide it is, and how it is used
+ * top      snow | sand | cobble: what it is made of, where that is not the usual thing for its kind
  * snap     join the ends to the nearest point of another road
  */
 const ROADS = [
@@ -268,9 +278,9 @@ const ROADS = [
   { id: 'nashik', name: 'Nashik Highway', kind: 'highway', snap: true, pts: [[-1090, 110, 0], [-1170, -120, 160], [-1210, -330, 200], [-1190, -640, 200], [-1030, -930, 200], [-1000, -1290, 220], [-860, -1600, 200], [-540, -1800, 180], [-360, -2010, 0]] },
   { id: 'mumbai', name: 'Mumbai Expressway', kind: 'highway', snap: true, pts: [[-1660, 270, 0], [-1800, 60, 160], [-1930, -190, 180], [-2230, -330, 180], [-2540, -290, 180], [-2800, -330, 0]] },
   // Country lanes.
-  { id: 'horn', name: 'Horn Pass', kind: 'lane', snap: true, pts: [[-990, -1420, 0], [-1170, -1510, 60], [-1190, -1640, 40], [-1420, -1620, 38], [-1450, -1720, 36], [-1220, -1780, 38], [-1240, -1890, 40], [-1500, -1870, 45], [-1580, -2000, 60], [-1440, -2110, 60], [-1500, -2300, 0]] },
+  { id: 'horn', name: 'Horn Pass', kind: 'lane', top: 'snow', snap: true, pts: [[-990, -1420, 0], [-1170, -1510, 60], [-1190, -1640, 40], [-1420, -1620, 38], [-1450, -1720, 36], [-1220, -1780, 38], [-1240, -1890, 40], [-1500, -1870, 45], [-1580, -2000, 60], [-1440, -2110, 60], [-1500, -2300, 0]] },
   { id: 'bhima', name: 'Bhimashankar Road', kind: 'lane', snap: true, pts: [[-1190, -650, 0], [-1340, -800, 90], [-1430, -1010, 90], [-1640, -1090, 80], [-1730, -1330, 80], [-1960, -1380, 80], [-2060, -1250, 70], [-2220, -1310, 0]] },
-  { id: 'junnar', name: 'Junnar Road', kind: 'lane', snap: true, pts: [[-760, -1690, 0], [-890, -1880, 100], [-840, -2070, 90], [-1060, -2190, 90], [-1140, -2360, 0]] },
+  { id: 'junnar', name: 'Junnar Road', kind: 'lane', top: 'snow', snap: true, pts: [[-760, -1690, 0], [-890, -1880, 100], [-840, -2070, 90], [-1060, -2190, 90], [-1140, -2360, 0]] },
   { id: 'lonavala', name: 'Lonavala Road', kind: 'lane', snap: true, pts: [[-2060, -260, 0], [-2060, -470, 90], [-1890, -640, 90], [-2010, -840, 90], [-2220, -830, 80], [-2290, -1020, 80], [-2470, -960, 0]] },
   { id: 'mulshi', name: 'Mulshi Road', kind: 'lane', snap: true, pts: [[-1880, 480, 0], [-2080, 510, 90], [-2200, 400, 90], [-2330, 590, 90], [-2500, 720, 80], [-2690, 640, 0]] },
   { id: 'panshet', name: 'Panshet Road', kind: 'lane', snap: true, pts: [[-1960, 790, 0], [-2060, 1000, 100], [-2240, 1020, 90], [-2330, 1150, 80], [-2560, 1090, 0]] },
@@ -280,7 +290,7 @@ const ROADS = [
   { id: 'jejuri', name: 'Jejuri Road', kind: 'lane', snap: true, pts: [[-190, 1190, 0], [-260, 1400, 110], [-150, 1560, 110], [-200, 1760, 0]] },
   { id: 'baramati', name: 'Baramati Road', kind: 'lane', snap: true, pts: [[680, 820, 0], [760, 1050, 110], [650, 1210, 110], [720, 1530, 120], [600, 1750, 110], [680, 1950, 0]] },
   { id: 'indapur', name: 'Indapur Road', kind: 'lane', snap: true, pts: [[1090, 940, 0], [1190, 820, 100], [1410, 850, 100], [1560, 1010, 0]] },
-  { id: 'dune', name: 'Dune Road', kind: 'lane', snap: true, pts: [[1760, 1480, 0], [1610, 1640, 110], [1700, 1830, 100], [1560, 2050, 0]] },
+  { id: 'dune', name: 'Dune Road', kind: 'lane', top: 'sand', snap: true, pts: [[1760, 1480, 0], [1610, 1640, 110], [1700, 1830, 100], [1560, 2050, 0]] },
   { id: 'shirur', name: 'Shirur Road', kind: 'lane', snap: true, pts: [[190, -450, 0], [130, -650, 110], [-90, -760, 110], [-60, -980, 100], [-300, -1100, 110], [-270, -1330, 100], [-500, -1450, 100], [-560, -1780, 0]] },
   { id: 'vel', name: 'Vel Valley Lane', kind: 'lane', snap: true, pts: [[-1180, -520, 0], [-960, -660, 120], [-700, -620, 120], [-560, -800, 110], [-280, -640, 120], [120, -660, 0]] },
   { id: 'chakan', name: 'Chakan Road', kind: 'lane', snap: true, pts: [[-1010, -1100, 0], [-800, -1010, 120], [-560, -1100, 110], [-290, -1130, 0]] },
@@ -290,12 +300,20 @@ const ROADS = [
   // Dirt.
   { id: 'logging', name: 'Logging Trail', kind: 'dirt', snap: true, pts: [[-2000, 380, 0], [-2160, 250, 70], [-2330, 330, 70], [-2420, 160, 60], [-2300, 20, 60], [-2390, -130, 60], [-2330, -320, 0]] },
   { id: 'bear', name: 'Bear Trail', kind: 'dirt', snap: true, pts: [[-1900, -640, 0], [-1700, -720, 60], [-1610, -560, 60], [-1440, -640, 60], [-1390, -470, 60], [-1220, -480, 0]] },
-  { id: 'marmot', name: 'Marmot Trail', kind: 'dirt', snap: true, pts: [[-1740, -1350, 0], [-1630, -1480, 60], [-1780, -1620, 60], [-1700, -1790, 60], [-1880, -1880, 60], [-1840, -2060, 0]] },
+  { id: 'marmot', name: 'Marmot Trail', kind: 'dirt', top: 'snow', snap: true, pts: [[-1740, -1350, 0], [-1630, -1480, 60], [-1780, -1620, 60], [-1700, -1790, 60], [-1880, -1880, 60], [-1840, -2060, 0]] },
   { id: 'dust', name: 'Dust Trail', kind: 'dirt', snap: true, pts: [[720, 1500, 0], [900, 1660, 80], [1100, 1610, 80], [1260, 1770, 80], [1450, 1690, 70], [1680, 1750, 0]] },
-  { id: 'salt', name: 'Salt Flat Trail', kind: 'dirt', snap: true, pts: [[2130, 1560, 0], [2060, 1760, 70], [2180, 1900, 70], [2090, 2150, 0]] },
+  { id: 'salt', name: 'Salt Flat Trail', kind: 'dirt', top: 'sand', snap: true, pts: [[2130, 1560, 0], [2060, 1760, 70], [2180, 1900, 70], [2090, 2150, 0]] },
   { id: 'hedge', name: 'Hedge Trail', kind: 'dirt', snap: true, pts: [[-790, -640, 0], [-820, -820, 70], [-700, -900, 60], [-680, -1060, 0]] },
   { id: 'heath', name: 'Heath Trail', kind: 'dirt', snap: true, pts: [[-150, 940, 0], [-60, 1080, 80], [130, 1080, 70], [220, 1300, 0]] },
+  { id: 'tamhini', name: 'Tamhini Trail', kind: 'dirt', snap: true, pts: [[-2280, -1010, 0], [-2200, -1110, 60], [-2090, -1050, 60], [-1990, -1160, 60], [-2030, -1290, 0]] },
+  { id: 'sahyadri', name: 'Sahyadri Trail', kind: 'dirt', snap: true, pts: [[-2480, 720, 0], [-2430, 850, 60], [-2530, 950, 60], [-2390, 1040, 60], [-2360, 1140, 0]] },
+  { id: 'rajgad', name: 'Rajgad Trail', kind: 'dirt', snap: true, pts: [[-1830, 1680, 0], [-1740, 1620, 60], [-1650, 1730, 60], [-1560, 1630, 60], [-1460, 1720, 60], [-1400, 1640, 50], [-1320, 1660, 0]] },
+  { id: 'purandar', name: 'Purandar Trail', kind: 'dirt', snap: true, pts: [[-1090, 1440, 0], [-930, 1370, 70], [-800, 1490, 70], [-640, 1400, 70], [-500, 1530, 70], [-340, 1450, 70], [-220, 1490, 0]] },
+  { id: 'mesa', name: 'Mesa Trail', kind: 'dirt', top: 'sand', snap: true, pts: [[1000, 910, 0], [930, 1050, 60], [1070, 1170, 60], [980, 1320, 60], [1010, 1490, 0]] },
 ];
+
+/** What the wheels feel on each kind of road top; anything else is asphalt. */
+const TOP_SURFACE = { dirt: 'dirt', snow: 'packed', sand: 'hardsand', cobble: 'cobble' };
 
 export const WIDTH = { highway: 16, coast: 11, lane: 8.5, street: 13, dirt: 7.5 };
 export const LIMIT = { highway: 28, coast: 23, lane: 17, street: 13, dirt: 11 }; // traffic speed, m/s
@@ -320,10 +338,11 @@ function buildRoads() {
     const path = new Path(pts, { closed: !!def.closed, width: WIDTH[def.kind], step: 6, smooth: def.kind === 'street' ? 1 : 6 });
     path.base = base;
     path.setElevation(base);
-    roads.push({ id: def.id, name: def.name, kind: def.kind, path, rank: RANK[def.kind], idx: roads.length });
+    const top = def.top || def.kind;
+    roads.push({ id: def.id, name: def.name, kind: def.kind, top, surface: TOP_SURFACE[top] || 'asphalt', path, rank: RANK[def.kind], idx: roads.length });
   };
   for (const def of ROADS) if (!def.snap) add(def, def.coast ? pairs(PUNE.COAST_ROAD).map((p) => [...p, 170]) : def.pts);
-  PUNE.STREETS.forEach(([name, closed, pts], i) => add({ id: 'st' + i, name, kind: 'street', closed }, pairs(pts).map((p) => [...p, 0])));
+  PUNE.STREETS.forEach(([name, closed, pts], i) => add({ id: 'st' + i, name, kind: 'street', closed, top: name.endsWith(' Lane') ? 'cobble' : undefined }, pairs(pts).map((p) => [...p, 0])));
   for (const def of ROADS) {
     if (!def.snap) continue;
     const pts = def.pts.map((p) => p.slice());
@@ -401,6 +420,33 @@ export const buildings = PUNE.BUILDINGS;
 export const roads = buildRoads();
 export const ROAD = Object.fromEntries(roads.map((r) => [r.id, r]));
 export const index = new RoadIndex(roads);
+
+/** A fountain in the roomiest spot of each park, with paths out to the pavement. */
+export const parks = lots.filter((l) => l.green).map((l) => {
+  const side = (i) => [l.pts[i], l.pts[(i + 1) % l.pts.length]];
+  const near = (x, z, i) => {
+    const [a, b] = side(i), dx = b[0] - a[0], dz = b[1] - a[1], t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+    return [a[0] + dx * t, a[1] + dz * t];
+  };
+  const room = (x, z) => l.pts.reduce((m, _, i) => { const q = near(x, z, i); return Math.min(m, Math.hypot(q[0] - x, q[1] - z)); }, 1e9);
+  let best = [l.x, l.z, 0];
+  for (let x = l.x0; x < l.x1; x += 3) for (let z = l.z0; z < l.z1; z += 3) if (lotAt(x, z) === l) { const d = room(x, z); if (d > best[2]) best = [x, z, d]; }
+  const [x, z, space] = best, r = Math.min(8, space * 0.4), paths = [];
+  for (let k = 0; k < 5; k++) {
+    // Walk outwards until either side of the path reaches the kerb.
+    const a = 0.5 + k * 1.2566, c = Math.cos(a), s = Math.sin(a);
+    let d = r;
+    const inside = (d) => [-1.6, 1.6].every((w) => { const px = x + c * d - s * w, pz = z + s * d + c * w; return lotAt(px, pz) === l && index.near(px, pz).edge > 0.2; });
+    while (d < 90 && inside(d)) d += 1;
+    if (d > r + 5) paths.push([x + c * (r + 1), z + s * (r + 1), x + c * (d - 1.2), z + s * (d - 1.2)]);
+  }
+  return { x, z, r, paths };
+});
+/** Is there a fountain or a path here? */
+export const parkPaved = (x, z, m = 0) => parks.some((p) => Math.hypot(x - p.x, z - p.z) < p.r + 3 + m || p.paths.some(([ax, az, bx, bz]) => {
+  const dx = bx - ax, dz = bz - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1);
+  return Math.hypot(ax + dx * t - x, az + dz * t - z) < 1.6 + m;
+}));
 
 /** Stretches of road that cross water, as [first, last] sample. */
 for (const r of roads) {
@@ -499,7 +545,7 @@ const regionName = (x, z) => REGIONS[regionAt(x, z)].name;
 [['highway', 4, 1500], ['coast', 3, 2000], ['lane', 2, 1500], ['street', 1, 100]].flatMap(([k, n, apart]) => choose(windows([k], 260, (p, i, m) => -turn(p, i, m) + 0.0001 * ((i * 37) % 11)), n, apart, k === 'lane' ? 1 : 99))
   .forEach((w, i) => {
     const p = w.road.path, j = p.wrapI(w.i + (w.n >> 1));
-    place({ id: 'trap' + i, name: TRAP_NAMES[i], type: 'trap', x: p.X[j], z: p.Z[j], h: Math.atan2(p.TX[j], p.TZ[j]), road: w.road.id, s: j * p.ds, targets: TRAP_TARGETS[w.road.kind], unit: 'speed', area: regionName(w.x, w.z) });
+    place({ id: 'trap' + i, name: TRAP_NAMES[i], type: 'trap', x: p.X[j], z: p.Z[j], h: Math.atan2(p.TX[j], p.TZ[j]), road: w.road.id, s: j * p.ds, targets: TRAP_TARGETS[w.road.kind].map((v) => (w.road.surface === 'asphalt' ? v : Math.round(v * 0.17) * 5)), unit: 'speed', area: regionName(w.x, w.z) });
   });
 const zone = (type, id, name, w, targets, unit) => {
   const p = w.road.path, e = p.wrapI(w.i + w.n);

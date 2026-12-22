@@ -224,7 +224,7 @@ export function roadMap() {
   g.lineJoin = g.lineCap = 'round';
   strokeWater(g, '#3f8fa8');
   strokeRoads(g, (r) => r.path.width + 9, () => 'rgba(16,20,24,.9)');
-  strokeRoads(g, (r) => r.path.width + 2, (r) => ({ highway: '#ffd98a', coast: '#fff4e0', dirt: '#b79468' })[r.kind] || '#e6e4dc');
+  strokeRoads(g, (r) => r.path.width + 2, (r) => ({ highway: '#ffd98a', coast: '#fff4e0', dirt: '#b79468', snow: '#bfe6fa', sand: '#e8c07a', cobble: '#d9b8a0' })[r.top] || '#e6e4dc');
   return rm;
 }
 /** Rivers and lakes, in world coordinates. `min` is the least width to draw. */

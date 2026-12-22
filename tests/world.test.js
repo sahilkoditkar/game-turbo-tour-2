@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as W from '../src/worlddef.js';
 import { RoadGraph } from '../src/nav.js';
+import { SURFACE } from '../src/car.js';
 
 const graph = new RoadGraph(W.roads);
 
@@ -61,5 +62,27 @@ test('GPS finds a way from the garage to every place', () => {
     if (p === W.HQ) continue;
     const road = W.ROAD[p.road], r = graph.route(graph.locate(W.ROAD[W.HQ.road], W.HQ.s), graph.locate(road, p.s));
     assert.ok(r && r.pts.length > 1, p.id);
+  }
+});
+
+test('there are tarmac, dirt, snow, sand and cobbled roads, each where it belongs', () => {
+  const km = {}, at = {};
+  for (const r of W.roads) {
+    assert.ok(SURFACE[r.surface], r.id);
+    km[r.surface] = (km[r.surface] || 0) + r.path.length / 1000;
+    for (let i = 0; i < r.path.n; i++) { const k = r.surface + ' ' + W.regionAt(r.path.X[i], r.path.Z[i]); at[k] = (at[k] || 0) + r.path.ds / 1000; }
+  }
+  assert.ok(km.dirt > 6 && km.packed > 3 && km.hardsand > 1.5 && km.cobble > 1, JSON.stringify(km));
+  assert.ok(at['packed alpine'] > km.packed * 0.9 && at['cobble city'] > km.cobble * 0.9);
+});
+
+test('park fountains and paths stay off the streets', () => {
+  assert.ok(W.parks.length >= 4);
+  for (const p of W.parks) {
+    assert.ok(W.index.near(p.x, p.z).edge > p.r + 1);
+    for (const [ax, az, x, z] of p.paths) for (const w of [-1.5, 1.5]) {
+      const d = Math.hypot(x - ax, z - az), px = x + ((z - az) / d) * w, pz = z - ((x - ax) / d) * w;
+      assert.ok(W.index.near(px, pz).edge > 0, `path at ${px | 0}, ${pz | 0} crosses the kerb`);
+    }
   }
 });
