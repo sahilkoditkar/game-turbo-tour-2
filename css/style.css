@@ -199,7 +199,7 @@ input[type=range]::-moz-range-thumb { width: 18px; height: 32px; background: var
 .map-zoom { position: absolute; right: var(--r); bottom: var(--b); display: grid; gap: 8px; }
 .map-card { position: absolute; left: var(--l); bottom: var(--b); background: var(--cream); padding: 16px 20px; max-width: min(430px, 64vw); display: grid; gap: 6px; box-shadow: 8px 8px 0 var(--red); }
 .map-card h3 { font-size: 26px; } .map-card .row { margin-top: 7px; }
-.map-hint { position: absolute; bottom: var(--b); left: 50%; transform: translateX(-50%); color: var(--ink); font-size: 14px; background: #fff4e0d9; padding: 5px 12px; pointer-events: none; white-space: nowrap; }
+.map-hint { position: absolute; bottom: calc(var(--b) + 12px); left: 50%; transform: translateX(-50%); color: var(--ink); font-size: 14px; background: #fff4e0d9; padding: 5px 12px; pointer-events: none; white-space: nowrap; }
 .map-card:not([hidden]) ~ .map-hint { display: none; }
 .stars { color: #d98e00; letter-spacing: 1px; } .stars i { font-style: normal; color: #17191f40; }
 
