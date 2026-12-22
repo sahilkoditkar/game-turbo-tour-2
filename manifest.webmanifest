@@ -1,0 +1,1 @@
+{ "name": "Turbo Tour", "short_name": "Turbo Tour", "start_url": "./index.html", "scope": "./", "display": "fullscreen", "orientation": "landscape", "background_color": "#17191f", "theme_color": "#17191f", "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }] }
